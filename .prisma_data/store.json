@@ -794,6 +794,26 @@
       },
       "createdAt": "2026-12-13T13:13:39.532Z",
       "lastSeenAt": "2026-12-13T13:13:39.532Z"
+    },
+    "TG-5SDD5E": {
+      "playerId": "TG-5SDD5E",
+      "nickname": "turgutefe",
+      "prismDust": 404,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 7,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 15,
+        "crystalsShattered": 48,
+        "highestCombo": 6,
+        "totalScore": 11105,
+        "completedLevels": 6,
+        "totalStars": 15,
+        "playTimeSec": 50
+      },
+      "createdAt": "2026-12-13T13:20:20.044Z",
+      "lastSeenAt": "2026-12-13T13:21:07.648Z"
     }
   },
   "accounts": {

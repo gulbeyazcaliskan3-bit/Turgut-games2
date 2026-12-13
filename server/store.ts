@@ -83,7 +83,9 @@ export class PersistenceStore {
         return;
       } catch (err) {
         console.warn('[PrismaStore] PostgreSQL connection failed, falling back to atomic disk store:', err);
+        const failedPool = this.pool;
         this.pool = null;
+        if (failedPool) failedPool.end().catch(() => {});
       }
     }
 

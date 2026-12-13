@@ -3,7 +3,7 @@ services:
     name: prisma-slice
     runtime: node
     plan: free
-    buildCommand: NODE_ENV=development npm install --include=dev --legacy-peer-deps && npm run build
+    buildCommand: NODE_OPTIONS="" NODE_ENV=development npm install --include=dev --legacy-peer-deps && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -11,6 +11,8 @@ services:
         value: production
       - key: NODE_VERSION
         value: 22
+      - key: NODE_OPTIONS
+        value: ""
       - key: ADMIN_PASSCODE
         sync: false
       - key: SESSION_SECRET

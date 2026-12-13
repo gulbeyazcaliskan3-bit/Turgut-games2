@@ -72,6 +72,118 @@
       </div>
     </section>
 
+    <!-- 2B. MANDATORY ACCOUNT GATE (UNIQUE USERNAME + PASSWORD) -->
+    <section id="screen-auth" class="screen screen--auth" aria-label="Oyuncu Hesap Kapısı">
+      <div class="auth-backdrop-glow" aria-hidden="true"></div>
+      <div class="auth-shell">
+        <div class="auth-topbar">
+          <div class="studio-mark" id="auth-studio-gate">
+            <svg viewBox="0 0 28 28" class="studio-mark-icon" aria-hidden="true">
+              <polygon points="14,2 25,8 25,20 14,26 3,20 3,8" fill="none" stroke="#F59E0B" stroke-width="1.8" />
+              <line x1="14" y1="2" x2="14" y2="26" stroke="#F59E0B" stroke-width="1.2" opacity="0.6" />
+            </svg>
+            <span>TURGUT GAMES</span>
+          </div>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" id="auth-lang-tr" class="lang-btn active" data-lang="tr">TR</button>
+            <button type="button" id="auth-lang-en" class="lang-btn" data-lang="en">EN</button>
+          </div>
+        </div>
+
+        <main class="auth-card-wrap">
+          <div class="auth-card">
+            <div class="auth-brand-header">
+              <svg viewBox="0 0 72 72" class="auth-prism-svg" aria-hidden="true">
+                <polygon points="36,4 66,22 56,62 16,62 6,22" fill="rgba(30, 41, 59, 0.85)" stroke="#F59E0B" stroke-width="2" />
+                <polygon points="36,4 66,22 36,36" fill="rgba(251, 191, 36, 0.45)" />
+                <polygon points="36,4 6,22 36,36" fill="rgba(56, 189, 248, 0.4)" />
+                <line x1="10" y1="46" x2="62" y2="18" stroke="#F8FAFC" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              <div>
+                <h1 class="auth-title">PRISMA SLICE</h1>
+                <p class="auth-subtitle" data-i18n="auth_hub_subtitle">Turgut Games Hub · Hesap Merkezi</p>
+              </div>
+            </div>
+
+            <div class="auth-mode-tabs" role="tablist" aria-label="Hesap İşlemi">
+              <button type="button" id="tab-auth-login" class="auth-mode-btn active" role="tab" aria-selected="true" data-i18n="auth_tab_login">Giriş Yap</button>
+              <button type="button" id="tab-auth-register" class="auth-mode-btn" role="tab" aria-selected="false" data-i18n="auth_tab_register">Hesap Oluştur</button>
+            </div>
+
+            <form id="form-auth" class="auth-form" novalidate>
+              <div class="auth-field">
+                <div class="auth-label-row">
+                  <label for="input-auth-username" data-i18n="auth_username_label">Kullanıcı Adı</label>
+                  <span id="auth-username-status" class="auth-field-hint" aria-live="polite"></span>
+                </div>
+                <input
+                  type="text"
+                  id="input-auth-username"
+                  class="admin-input auth-input"
+                  autocomplete="username"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  minlength="3"
+                  maxlength="24"
+                  required
+                  placeholder="turgut_oyuncu"
+                />
+              </div>
+
+              <div class="auth-field">
+                <div class="auth-label-row">
+                  <label for="input-auth-password" data-i18n="auth_password_label">Şifre</label>
+                </div>
+                <div class="auth-password-wrap">
+                  <input
+                    type="password"
+                    id="input-auth-password"
+                    class="admin-input auth-input"
+                    autocomplete="current-password"
+                    minlength="4"
+                    maxlength="128"
+                    required
+                    placeholder="••••"
+                  />
+                  <button type="button" id="btn-auth-toggle-pw" class="auth-pw-toggle" aria-label="Şifreyi Göster/Gizle">
+                    <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
+                      <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" fill="none" stroke="currentColor" stroke-width="2" />
+                      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <div id="auth-confirm-wrap" class="auth-field hidden">
+                <div class="auth-label-row">
+                  <label for="input-auth-password-confirm" data-i18n="auth_password_confirm_label">Şifre Tekrar</label>
+                </div>
+                <input
+                  type="password"
+                  id="input-auth-password-confirm"
+                  class="admin-input auth-input"
+                  autocomplete="new-password"
+                  minlength="4"
+                  maxlength="128"
+                  placeholder="••••"
+                />
+              </div>
+
+              <p id="auth-error" class="auth-error hidden" role="alert"></p>
+
+              <button type="submit" id="btn-auth-submit" class="btn-primary-gold auth-submit-btn">
+                <span id="btn-auth-submit-text" data-i18n="auth_login_btn">GİRİŞ YAP VE OYNA</span>
+              </button>
+            </form>
+
+            <p class="auth-footnote" data-i18n="auth_cloud_note">
+              Bölüm ilerlemen, Kristal Tozun (Dust) ve atölye eşyaların Turgut Games hesabında güvenle saklanır.
+            </p>
+          </div>
+        </main>
+      </div>
+    </section>
+
     <!-- 3. MAIN MENU WITH LIVE BACKGROUND CRYSTAL PHYSICS -->
     <section id="screen-title" class="screen screen--title" aria-label="Main Menu">
       <canvas id="bg-physics-canvas" data-testid="bg-physics-canvas" aria-hidden="true"></canvas>
@@ -88,6 +200,10 @@
           </div>
 
           <div class="title-utility-bar">
+            <button type="button" id="title-account-pill" class="account-pill hidden" aria-label="Hesap Bilgisi" title="Hesap Ayarları">
+              <span class="account-pill-dot" aria-hidden="true"></span>
+              <span id="title-account-name">@oyuncu</span>
+            </button>
             <button type="button" id="btn-install-pwa" class="btn-install-pwa hidden" aria-label="Install App">
               <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
                 <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
@@ -98,6 +214,13 @@
               <button type="button" id="btn-lang-tr" class="lang-btn active" data-lang="tr">TR</button>
               <button type="button" id="btn-lang-en" class="lang-btn" data-lang="en">EN</button>
             </div>
+            <button type="button" id="btn-title-music" class="icon-square-btn" aria-label="Müziği Aç/Kapat" title="Müzik">
+              <svg viewBox="0 0 24 24" class="ui-svg" id="title-music-icon" aria-hidden="true">
+                <path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="6" cy="18" r="3" fill="currentColor" />
+                <circle cx="18" cy="16" r="3" fill="currentColor" />
+              </svg>
+            </button>
             <button type="button" id="btn-title-mute" class="icon-square-btn" aria-label="Sesi Aç/Kapat" title="Ses [M]">
               <svg viewBox="0 0 24 24" class="ui-svg" id="title-mute-icon">
                 <path d="M11 5L6 9H2v6h4l5 4V5z" fill="currentColor" />
@@ -198,7 +321,7 @@
           <p class="controls-hint controls-hint--pc" data-i18n="controls_hint">Sürükle: Kes · 1/2/3: Güçlendirmeler · R: Yeniden Başlat · P: Duraklat</p>
           <p class="controls-hint controls-hint--touch" data-i18n="controls_hint_touch">Parmağınla Kaydır: Kristali Kes · Alt Bar: Güçlendirmeler</p>
           <p class="studio-copyright">
-            <span id="footer-version-gate" role="button" tabindex="0">© 2026 Turgut Games — v1.5.2</span>
+            <span id="footer-version-gate" role="button" tabindex="0">© 2026 Turgut Games — v2.0.0</span>
             <span aria-hidden="true">·</span>
             <button type="button" id="btn-footer-privacy" class="footer-legal-link" data-i18n="footer_privacy_link">Gizlilik Politikası</button>
           </p>
@@ -278,7 +401,7 @@
             <span data-i18n="back">Geri</span>
           </button>
           <h2 class="panel-title" data-i18n="settings_title">AYARLAR &amp; YEDEKLEME</h2>
-          <div class="panel-meta" id="settings-version-gate" role="button" tabindex="0">v1.5.2</div>
+          <div class="panel-meta" id="settings-version-gate" role="button" tabindex="0">v2.0.0</div>
         </header>
         <div class="settings-sections" id="settings-sections"></div>
       </div>
@@ -304,7 +427,7 @@
           <div class="admin-header-right">
             <div class="admin-tabs" role="tablist" aria-label="Yönetim Sekmeleri">
               <button type="button" class="admin-tab-btn active" role="tab" data-admin-tab="economy">Hız &amp; Ekonomi</button>
-              <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="players">Oyuncu ID Yönetimi</button>
+              <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="players">Oyuncu &amp; Hesap Yönetimi</button>
               <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="editor">Kodsuz Bölüm Stüdyosu</button>
             </div>
             <button type="button" id="btn-admin-lock" class="btn-danger-outline admin-btn-sm">Oturumu Kilitle</button>
@@ -360,7 +483,7 @@
         <div id="admin-pane-players" class="admin-tab-pane hidden">
           <div class="admin-card">
             <div class="admin-players-toolbar">
-              <input id="admin-player-search" type="search" class="admin-input admin-search-input" placeholder="Oyuncu ID (TG-...) veya takma ad ara..." />
+              <input id="admin-player-search" type="search" class="admin-input admin-search-input" placeholder="Kullanıcı adı (@...), Oyuncu ID (TG-...) veya takma ad ara..." />
               <span id="admin-players-count" class="admin-revision tabular-nums">0 Oyuncu</span>
               <button type="button" id="btn-admin-players-refresh" class="btn-metal admin-btn-sm">Listeyi Yenile</button>
             </div>
@@ -467,6 +590,13 @@
             <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
               <path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" id="btn-hud-music" class="hud-icon-btn" aria-label="Müziği Aç/Kapat" title="Müzik">
+            <svg viewBox="0 0 24 24" class="ui-svg" id="hud-music-icon" aria-hidden="true">
+              <path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="6" cy="18" r="3" fill="currentColor" />
+              <circle cx="18" cy="16" r="3" fill="currentColor" />
             </svg>
           </button>
           <button type="button" id="btn-hud-mute" class="hud-icon-btn" aria-label="Ses [M]" title="Ses [M]">

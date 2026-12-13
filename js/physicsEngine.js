@@ -230,7 +230,14 @@ export class PhysicsEngine {
       );
       const impactSpeed = Math.max(preRelSpeed, postRelSpeed);
 
-      // Different-color aerial/corner bounce sparks & realistic angular nudge
+      // Different-color aerial/corner bounce sparks & subtle jelly wobble
+      if (impactSpeed >= 2.2) {
+        const amp = Math.min(0.11, impactSpeed * 0.016);
+        bA.prisma.jellyAmp = Math.max(bA.prisma.jellyAmp || 0, amp);
+        bA.prisma.jellyPhase = 0;
+        bB.prisma.jellyAmp = Math.max(bB.prisma.jellyAmp || 0, amp);
+        bB.prisma.jellyPhase = 0;
+      }
       if (impactSpeed >= 2.6 && this.callbacks.onCornerBounce) {
         this.callbacks.onCornerBounce({
           x: (bA.position.x + bB.position.x) * 0.5,
@@ -251,6 +258,13 @@ export class PhysicsEngine {
 
     if (bKind === 'wall' || bKind === 'steel') {
       const spd = Math.hypot(crystal.velocity.x, crystal.velocity.y);
+      if (spd >= 2.2) {
+        crystal.prisma.jellyAmp = Math.max(
+          crystal.prisma.jellyAmp || 0,
+          Math.min(0.14, spd * 0.019)
+        );
+        crystal.prisma.jellyPhase = 0;
+      }
       if (spd >= 3.2 && this.callbacks.onCornerBounce) {
         this.callbacks.onCornerBounce({
           x: crystal.position.x,
@@ -290,6 +304,8 @@ export class PhysicsEngine {
           y: -power,
         });
         Body.setAngularVelocity(crystal, dirX * 0.08);
+        crystal.prisma.jellyAmp = 0.14;
+        crystal.prisma.jellyPhase = 0;
         other.prisma.pulseAt = this.simTimeMs;
         if (this.callbacks.onBumperHit) {
           this.callbacks.onBumperHit(other);
@@ -658,6 +674,8 @@ export class PhysicsEngine {
       localOutline,
       prevVel: initialVel ? { ...initialVel } : { x: 0, y: 0 },
       destroyed: false,
+      jellyPhase: 0,
+      jellyAmp: graceMs > 0 ? 0.13 : 0,
       portalCooldownUntil: 0,
       splitterCooldownUntil: 0,
       bumperCooldownUntil: 0,

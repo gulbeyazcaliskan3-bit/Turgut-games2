@@ -498,22 +498,22 @@
     "TG-T42L4Q": {
       "playerId": "TG-T42L4Q",
       "nickname": "Oyuncu",
-      "prismDust": 885,
+      "prismDust": 1542,
       "pendingDustDelta": 0,
       "forcedDust": null,
-      "highestUnlockedLevel": 16,
+      "highestUnlockedLevel": 29,
       "unlockAllOverride": false,
       "stats": {
-        "totalSlices": 37,
-        "crystalsShattered": 96,
+        "totalSlices": 75,
+        "crystalsShattered": 226,
         "highestCombo": 11,
-        "totalScore": 32506,
-        "completedLevels": 15,
-        "totalStars": 32,
-        "playTimeSec": 150
+        "totalScore": 71768,
+        "completedLevels": 28,
+        "totalStars": 65,
+        "playTimeSec": 395
       },
       "createdAt": "2026-12-13T11:21:51.598Z",
-      "lastSeenAt": "2026-12-13T11:33:19.971Z"
+      "lastSeenAt": "2026-12-13T12:52:43.622Z"
     },
     "TG-EE2W2F": {
       "playerId": "TG-EE2W2F",
@@ -634,6 +634,280 @@
       },
       "createdAt": "2026-12-13T11:51:00.058Z",
       "lastSeenAt": "2026-12-13T11:51:00.058Z"
+    },
+    "TG-V74GLJ": {
+      "playerId": "TG-V74GLJ",
+      "nickname": "PlayTest_u79yz",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T12:45:45.369Z",
+      "lastSeenAt": "2026-12-13T12:45:45.369Z"
+    },
+    "TG-PPZM7D": {
+      "playerId": "TG-PPZM7D",
+      "nickname": "Play_u8wjz",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T12:47:01.234Z",
+      "lastSeenAt": "2026-12-13T12:47:26.077Z"
+    },
+    "TG-F7F6B6": {
+      "playerId": "TG-F7F6B6",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 15
+      },
+      "createdAt": "2026-12-13T12:47:46.042Z",
+      "lastSeenAt": "2026-12-13T12:48:15.028Z"
+    },
+    "TG-EVTA7N": {
+      "playerId": "TG-EVTA7N",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 5
+      },
+      "createdAt": "2026-12-13T12:50:02.375Z",
+      "lastSeenAt": "2026-12-13T12:50:14.828Z"
+    },
+    "TG-QEZCX6": {
+      "playerId": "TG-QEZCX6",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T12:50:44.992Z",
+      "lastSeenAt": "2026-12-13T12:50:44.992Z"
+    },
+    "TG-TMYLJZ": {
+      "playerId": "TG-TMYLJZ",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 5
+      },
+      "createdAt": "2026-12-13T12:51:20.329Z",
+      "lastSeenAt": "2026-12-13T12:51:51.756Z"
+    },
+    "TG-FFJBAU": {
+      "playerId": "TG-FFJBAU",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T12:52:33.965Z",
+      "lastSeenAt": "2026-12-13T12:52:33.965Z"
+    }
+  },
+  "accounts": {
+    "ACC-QXVL8A2RSV": {
+      "accountId": "ACC-QXVL8A2RSV",
+      "username": "PlayTest_u79yz",
+      "usernameLower": "playtest_u79yz",
+      "passwordHash": "c1e541e03bf8702d2e3ba8e930543fb1:07a757fa1adcbb9a14361cddee5e53b476d0858442c1e2a09ae8e670dd7fa8694b143f72c00a25f016d8711836f0e0d33180a7b00c94fa2b7e3fc5530c5400ca",
+      "playerId": "TG-V74GLJ",
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "unlockAllOverride": false,
+      "games": {
+        "prismaSlice": {
+          "highestUnlockedLevel": 1,
+          "unlockAllOverride": false,
+          "prismDust": 35,
+          "levels": {},
+          "powerups": {
+            "quake": 2,
+            "chroma": 2,
+            "blade": 2
+          },
+          "workshop": {
+            "unlockedTrails": [
+              "gold_standard"
+            ],
+            "equippedTrail": "gold_standard",
+            "unlockedFinishes": [
+              "quartz"
+            ],
+            "equippedFinish": "quartz",
+            "unlockedBlockThemes": [
+              "crystal"
+            ],
+            "equippedBlockTheme": "crystal"
+          },
+          "stats": {
+            "totalSlices": 0,
+            "crystalsShattered": 0,
+            "highestCombo": 1,
+            "totalScore": 0,
+            "completedLevels": 0,
+            "totalStars": 0,
+            "playTimeSec": 0,
+            "iceBroken": 0,
+            "portalWarps": 0,
+            "powerupsUsed": 0,
+            "oneSliceClears": 0
+          },
+          "achievements": [],
+          "settings": {
+            "language": "tr",
+            "masterVolume": 0.75,
+            "sfxVolume": 0.85,
+            "musicVolume": 0.55,
+            "musicEnabled": true,
+            "muted": false,
+            "ambientEnabled": true,
+            "screenShake": true,
+            "haptics": true,
+            "reduceMotion": false
+          }
+        }
+      },
+      "createdAt": "2026-12-13T12:45:45.369Z",
+      "lastLoginAt": "2026-12-13T12:45:45.369Z",
+      "lastSeenAt": "2026-12-13T12:45:45.369Z"
+    },
+    "ACC-Y2YQ2RZMYZ": {
+      "accountId": "ACC-Y2YQ2RZMYZ",
+      "username": "Play_u8wjz",
+      "usernameLower": "play_u8wjz",
+      "passwordHash": "93eafd894b828f38bc192da70d600256:4eeb16d4e481bbc435e524575ae53187c349c02846715716679e99967b3102123e643ec605a8cc8010ba553c7fd0c27d3029e8459613c7b0b4bd62516681129e",
+      "playerId": "TG-PPZM7D",
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "unlockAllOverride": false,
+      "games": {
+        "prismaSlice": {
+          "highestUnlockedLevel": 1,
+          "unlockAllOverride": false,
+          "prismDust": 35,
+          "levels": {},
+          "powerups": {
+            "quake": 2,
+            "chroma": 2,
+            "blade": 2
+          },
+          "workshop": {
+            "unlockedTrails": [
+              "gold_standard"
+            ],
+            "equippedTrail": "gold_standard",
+            "unlockedFinishes": [
+              "quartz"
+            ],
+            "equippedFinish": "quartz",
+            "unlockedBlockThemes": [
+              "crystal"
+            ],
+            "equippedBlockTheme": "crystal"
+          },
+          "stats": {
+            "totalSlices": 0,
+            "crystalsShattered": 0,
+            "highestCombo": 1,
+            "totalScore": 0,
+            "completedLevels": 0,
+            "totalStars": 0,
+            "playTimeSec": 0,
+            "iceBroken": 0,
+            "portalWarps": 0,
+            "powerupsUsed": 0,
+            "oneSliceClears": 0
+          },
+          "achievements": [],
+          "settings": {
+            "language": "tr",
+            "masterVolume": 0.75,
+            "sfxVolume": 0.85,
+            "musicVolume": 0.55,
+            "musicEnabled": true,
+            "muted": false,
+            "ambientEnabled": true,
+            "screenShake": true,
+            "haptics": true,
+            "reduceMotion": false
+          }
+        }
+      },
+      "createdAt": "2026-12-13T12:47:01.234Z",
+      "lastLoginAt": "2026-12-13T12:47:26.256Z",
+      "lastSeenAt": "2026-12-13T12:47:26.256Z"
     }
   }
 }

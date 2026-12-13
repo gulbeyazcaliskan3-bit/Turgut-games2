@@ -71,6 +71,7 @@ export class Renderer {
     this.equippedBlockTheme = 'crystal';
     this.cachedBackdropTheme = null;
     this.timeSec = 0;
+    this._frameDt = 1 / 60;
 
     this.recentSlash = null;
   }
@@ -136,6 +137,7 @@ export class Renderer {
   }
 
   update(dt) {
+    this._frameDt = Math.max(0.004, Math.min(0.05, dt || 1 / 60));
     this.timeSec += dt;
     if (this.trauma > 0) {
       this.trauma = Math.max(0, this.trauma - dt * 2.4);
@@ -213,27 +215,54 @@ export class Renderer {
 
     const grad = octx.createRadialGradient(
       ARENA_WIDTH * 0.5,
-      ARENA_HEIGHT * (isFruit ? 0.36 : 0.44),
-      40,
+      ARENA_HEIGHT * (isFruit ? 0.36 : 0.4),
+      35,
       ARENA_WIDTH * 0.5,
       ARENA_HEIGHT * 0.5,
-      500
+      520
     );
     if (isFruit) {
-      grad.addColorStop(0, '#272219');
-      grad.addColorStop(0.55, '#151924');
-      grad.addColorStop(1, '#0B0F17');
+      grad.addColorStop(0, '#2F261B');
+      grad.addColorStop(0.5, '#171C2A');
+      grad.addColorStop(1, '#090D16');
     } else {
-      grad.addColorStop(0, '#18253E');
-      grad.addColorStop(0.55, '#0F172A');
-      grad.addColorStop(1, '#090E1A');
+      grad.addColorStop(0, '#1E3050');
+      grad.addColorStop(0.52, '#111C33');
+      grad.addColorStop(1, '#070B16');
     }
     octx.fillStyle = grad;
     octx.fillRect(leftWallX, ceilingY, rightWallX - leftWallX, floorY - ceilingY);
 
+    // Subtle multi-node aurora glow washes for atmospheric depth
+    const auroraA = octx.createRadialGradient(
+      innerLeft + 130,
+      innerTop + 95,
+      10,
+      innerLeft + 130,
+      innerTop + 95,
+      260
+    );
+    auroraA.addColorStop(0, isFruit ? 'rgba(251, 191, 36, 0.12)' : 'rgba(56, 189, 248, 0.12)');
+    auroraA.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    octx.fillStyle = auroraA;
+    octx.fillRect(leftWallX, ceilingY, rightWallX - leftWallX, floorY - ceilingY);
+
+    const auroraB = octx.createRadialGradient(
+      innerRight - 140,
+      innerBottom - 120,
+      10,
+      innerRight - 140,
+      innerBottom - 120,
+      280
+    );
+    auroraB.addColorStop(0, isFruit ? 'rgba(244, 63, 94, 0.09)' : 'rgba(245, 158, 11, 0.09)');
+    auroraB.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    octx.fillStyle = auroraB;
+    octx.fillRect(leftWallX, ceilingY, rightWallX - leftWallX, floorY - ceilingY);
+
     octx.strokeStyle = isFruit
-      ? 'rgba(251, 191, 36, 0.055)'
-      : 'rgba(148, 163, 184, 0.05)';
+      ? 'rgba(251, 191, 36, 0.065)'
+      : 'rgba(148, 163, 184, 0.065)';
     octx.lineWidth = 1;
     octx.beginPath();
     for (let x = innerLeft + 32; x <= innerRight - 32; x += 60) {
@@ -245,6 +274,21 @@ export class Renderer {
       octx.lineTo(innerRight, y);
     }
     octx.stroke();
+
+    // Precision grid intersection ticks
+    octx.fillStyle = isFruit ? 'rgba(253, 224, 71, 0.12)' : 'rgba(125, 211, 252, 0.11)';
+    for (let x = innerLeft + 32; x <= innerRight - 32; x += 120) {
+      for (let y = 80; y <= 560; y += 120) {
+        octx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
+    }
+
+    // Soft inner chamber rim shadow for 2.5D recessed stage depth
+    const topShadow = octx.createLinearGradient(0, innerTop, 0, innerTop + 26);
+    topShadow.addColorStop(0, 'rgba(2, 6, 23, 0.45)');
+    topShadow.addColorStop(1, 'rgba(2, 6, 23, 0)');
+    octx.fillStyle = topShadow;
+    octx.fillRect(innerLeft, innerTop, innerRight - innerLeft, 26);
 
     this.backdropCache = off;
     this.cachedBackdropTheme = this.equippedBlockTheme;
@@ -520,19 +564,36 @@ export class Renderer {
         const scale = 1 + pulse * 0.14;
         ctx.scale(scale, scale);
 
-        ctx.fillStyle = '#1E293B';
+        // 2.5D underside depth shadow
+        ctx.fillStyle = '#090E1A';
+        ctx.beginPath();
+        ctx.arc(0, 4, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bGrad = ctx.createRadialGradient(-p.r * 0.25, -p.r * 0.28, 2, 0, 0, p.r);
+        bGrad.addColorStop(0, '#475569');
+        bGrad.addColorStop(0.6, '#1E293B');
+        bGrad.addColorStop(1, '#0F172A');
+        ctx.fillStyle = bGrad;
         ctx.beginPath();
         ctx.arc(0, 0, p.r, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.strokeStyle = '#F59E0B';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.arc(0, 0, p.r - 2, 0, Math.PI * 2);
         ctx.stroke();
 
+        // Glossy top rim catchlight
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r - 4, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+
         ctx.strokeStyle = '#FDE68A';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(0, 0, p.r * 0.56, 0, Math.PI * 2);
         ctx.stroke();
@@ -545,14 +606,33 @@ export class Renderer {
         ctx.restore();
       } else if (p.kind === 'splitter') {
         ctx.save();
-        ctx.beginPath();
         const verts = blk.vertices;
+
+        // 2.5D underside depth wedge
+        ctx.beginPath();
+        ctx.moveTo(verts[0].x, verts[0].y + 4.5);
+        for (let i = 1; i < verts.length; i++) {
+          ctx.lineTo(verts[i].x, verts[i].y + 4.5);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.72)';
+        ctx.fill();
+
+        ctx.beginPath();
         ctx.moveTo(verts[0].x, verts[0].y);
         for (let i = 1; i < verts.length; i++) {
           ctx.lineTo(verts[i].x, verts[i].y);
         }
         ctx.closePath();
-        ctx.fillStyle = 'rgba(245, 158, 11, 0.28)';
+        const sGrad = ctx.createLinearGradient(
+          blk.position.x,
+          blk.position.y - p.r,
+          blk.position.x,
+          blk.position.y + p.r
+        );
+        sGrad.addColorStop(0, 'rgba(253, 224, 71, 0.52)');
+        sGrad.addColorStop(1, 'rgba(217, 119, 6, 0.32)');
+        ctx.fillStyle = sGrad;
         ctx.fill();
         ctx.strokeStyle = '#FBBF24';
         ctx.lineWidth = 2.4;
@@ -560,7 +640,7 @@ export class Renderer {
 
         ctx.fillStyle = '#FEF3C7';
         ctx.beginPath();
-        ctx.arc(blk.position.x, blk.position.y - p.r * 0.45, 2.8, 0, Math.PI * 2);
+        ctx.arc(blk.position.x, blk.position.y - p.r * 0.45, 3, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
@@ -574,18 +654,26 @@ export class Renderer {
     const hw = p.w * 0.5;
     const hh = p.h * 0.5;
 
-    const grad = ctx.createLinearGradient(-hw, -hh, hw, hh);
-    grad.addColorStop(0, '#334155');
-    grad.addColorStop(0.5, '#1E293B');
+    // 2.5D lower drop lip
+    ctx.fillStyle = '#070B14';
+    ctx.fillRect(-hw + 1, -hh + 4, p.w, p.h);
+
+    const grad = ctx.createLinearGradient(0, -hh, 0, hh);
+    grad.addColorStop(0, '#475569');
+    grad.addColorStop(0.45, '#1E293B');
     grad.addColorStop(1, '#0F172A');
     ctx.fillStyle = grad;
     ctx.fillRect(-hw, -hh, p.w, p.h);
+
+    // Top-edge metallic bevel highlight
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+    ctx.fillRect(-hw + 1, -hh + 1, Math.max(0, p.w - 2), 2.2);
 
     ctx.strokeStyle = '#64748B';
     ctx.lineWidth = 1.6;
     ctx.strokeRect(-hw, -hh, p.w, p.h);
 
-    ctx.strokeStyle = 'rgba(245, 158, 11, 0.38)';
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.42)';
     ctx.lineWidth = 1;
     ctx.strokeRect(-hw + 3, -hh + 3, Math.max(0, p.w - 6), Math.max(0, p.h - 6));
 
@@ -742,11 +830,20 @@ export class Renderer {
     const hw = p.w * 0.5;
     const hh = p.h * 0.5;
 
+    // 2.5D frosty block extrusion depth
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.45)';
+    ctx.fillRect(-hw, -hh + 4, p.w, p.h);
+
     const grad = ctx.createLinearGradient(-hw, -hh, hw, hh);
-    grad.addColorStop(0, p.cracked ? 'rgba(224, 242, 254, 0.64)' : 'rgba(186, 230, 253, 0.56)');
-    grad.addColorStop(1, 'rgba(56, 189, 248, 0.24)');
+    grad.addColorStop(0, p.cracked ? 'rgba(224, 242, 254, 0.82)' : 'rgba(186, 230, 253, 0.72)');
+    grad.addColorStop(0.55, 'rgba(56, 189, 248, 0.42)');
+    grad.addColorStop(1, 'rgba(14, 116, 144, 0.38)');
     ctx.fillStyle = grad;
     ctx.fillRect(-hw, -hh, p.w, p.h);
+
+    // Glossy top ice specular catchlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.fillRect(-hw + 2, -hh + 2, Math.max(0, p.w - 4), Math.min(6, hh * 0.4));
 
     if (p.containsColor) {
       const coreCol = CRYSTAL_COLORS[p.containsColor] || CRYSTAL_COLORS.ruby;
@@ -761,17 +858,19 @@ export class Renderer {
         else ctx.lineTo(px, py);
       }
       ctx.closePath();
-      ctx.fillStyle = coreCol.fill;
+      ctx.fillStyle = coreCol.glow;
+      ctx.globalAlpha = 0.78;
       ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = coreCol.stroke;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2;
       ctx.stroke();
-      this._drawFacetGlyph(ctx, 0, 0, coreCol.glyph, coreCol.stroke);
+      this._drawFacetGlyph(ctx, 0, 0, coreCol.glyph, '#FFFFFF');
       ctx.restore();
     }
 
-    ctx.strokeStyle = p.cracked ? '#E0F2FE' : '#BAE6FD';
-    ctx.lineWidth = 1.9;
+    ctx.strokeStyle = p.cracked ? '#F0F9FF' : '#BAE6FD';
+    ctx.lineWidth = 2;
     ctx.strokeRect(-hw, -hh, p.w, p.h);
 
     this._drawIceCracks(ctx, hw, hh, p);
@@ -994,37 +1093,86 @@ export class Renderer {
         ? Math.max(0, Math.min(1, (c.prisma.splitGraceUntil - physics.simTimeMs) / SPLIT_IMMUNITY_MS))
         : 0;
 
+      // Step subtle volume-preserving jelly wobble around crystal centroid
+      let jellySx = 1;
+      let jellySy = 1;
+      if (c.prisma.jellyAmp > 0.004) {
+        const dtScale = (this._frameDt || 1 / 60) * 60;
+        const clampedAmp = Math.min(0.14, c.prisma.jellyAmp);
+        const wob = Math.sin(c.prisma.jellyPhase || 0) * clampedAmp;
+        jellySx = 1 + wob;
+        jellySy = 1 / jellySx;
+        c.prisma.jellyPhase = (c.prisma.jellyPhase || 0) + 0.34 * dtScale;
+        c.prisma.jellyAmp *= Math.pow(0.91, dtScale);
+      }
+
       if (isFruitTheme) {
+        ctx.save();
+        if (jellySx !== 1) {
+          ctx.translate(ctr.x, ctr.y);
+          ctx.scale(jellySx, jellySy);
+          ctx.translate(-ctr.x, -ctr.y);
+        }
         this._drawFruitPiece(ctx, c, outline, ctr, inGrace, graceProgress);
+        ctx.restore();
         continue;
       }
 
       const palette = CRYSTAL_COLORS[c.prisma.color] || CRYSTAL_COLORS.amber;
+      const jelly25D = {
+        amber: { hi: '#FEF3C7', mid: '#F59E0B', deep: '#B45309', rim: '#78350F' },
+        cyan: { hi: '#E0F2FE', mid: '#38BDF8', deep: '#0284C7', rim: '#075985' },
+        emerald: { hi: '#D1FAE5', mid: '#10B981', deep: '#047857', rim: '#064E3B' },
+        ruby: { hi: '#FFE4E6', mid: '#F43F5E', deep: '#BE123C', rim: '#881337' },
+        violet: { hi: '#EDE9FE', mid: '#8B5CF6', deep: '#6D28D9', rim: '#4C1D95' },
+      }[c.prisma.color] || { hi: '#FEF3C7', mid: '#F59E0B', deep: '#B45309', rim: '#78350F' };
+
       ctx.save();
-
-      ctx.beginPath();
-      ctx.moveTo(outline[0].x, outline[0].y);
-      for (let i = 1; i < outline.length; i++) {
-        ctx.lineTo(outline[i].x, outline[i].y);
+      if (jellySx !== 1) {
+        ctx.translate(ctr.x, ctr.y);
+        ctx.scale(jellySx, jellySy);
+        ctx.translate(-ctr.x, -ctr.y);
       }
-      ctx.closePath();
 
-      const grad = ctx.createLinearGradient(
-        ctr.x - 52,
-        ctr.y - 52,
-        ctr.x + 52,
-        ctr.y + 52
-      );
-      grad.addColorStop(0, palette.core);
-      grad.addColorStop(0.55, palette.fill);
-      grad.addColorStop(1, 'rgba(15, 23, 42, 0.36)');
-      ctx.fillStyle = grad;
+      const tracePoly = (dy = 0) => {
+        ctx.beginPath();
+        ctx.moveTo(outline[0].x, outline[0].y + dy);
+        for (let i = 1; i < outline.length; i++) {
+          ctx.lineTo(outline[i].x, outline[i].y + dy);
+        }
+        ctx.closePath();
+      };
+
+      // 1. Plump 2.5D extruded underside thickness lip (Block Blast jelly block depth)
+      tracePoly(4.8);
+      ctx.fillStyle = jelly25D.rim;
+      ctx.globalAlpha = 0.88;
       ctx.fill();
-
-      ctx.strokeStyle = inGrace ? '#F8FAFC' : palette.stroke;
-      ctx.lineWidth = inGrace ? 2.4 + graceProgress * 1.1 : 2.15;
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.55)';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
+      // 2. Main plump glossy jelly jewel fill
+      tracePoly(0);
+      const grad = ctx.createRadialGradient(
+        ctr.x - 16,
+        ctr.y - 18,
+        4,
+        ctr.x + 6,
+        ctr.y + 8,
+        68
+      );
+      grad.addColorStop(0, jelly25D.hi);
+      grad.addColorStop(0.26, palette.stroke);
+      grad.addColorStop(0.68, jelly25D.mid);
+      grad.addColorStop(1, jelly25D.deep);
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = 0.92;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // 3. Clipped internal 2.5D bevel cushion, jewel facets & glossy candy highlights
       ctx.save();
       ctx.clip();
 
@@ -1033,8 +1181,8 @@ export class Renderer {
         const p2 = outline[(i + 1) % outline.length];
         ctx.fillStyle =
           i % 2 === 0
-            ? `rgba(255, 255, 255, ${0.06 + finish.specularAlpha * 0.14})`
-            : 'rgba(15, 23, 42, 0.14)';
+            ? `rgba(255, 255, 255, ${0.09 + finish.specularAlpha * 0.16})`
+            : 'rgba(15, 23, 42, 0.13)';
         ctx.beginPath();
         ctx.moveTo(ctr.x, ctr.y);
         ctx.lineTo(p1.x, p1.y);
@@ -1043,20 +1191,15 @@ export class Renderer {
         ctx.fill();
       }
 
-      ctx.beginPath();
-      ctx.moveTo(outline[0].x, outline[0].y);
-      for (let i = 1; i < outline.length; i++) {
-        ctx.lineTo(outline[i].x, outline[i].y);
-      }
-      ctx.closePath();
-      ctx.strokeStyle = palette.glow;
-      ctx.globalAlpha = 0.28;
-      ctx.lineWidth = 7;
+      // Inner cushion rim glow
+      tracePoly(0);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+      ctx.lineWidth = 5.2;
       ctx.stroke();
 
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = `rgba(255, 255, 255, ${finish.specularAlpha * 0.54})`;
-      ctx.lineWidth = 1.05;
+      // Subtle inner facet ribs
+      ctx.strokeStyle = `rgba(255, 255, 255, ${finish.specularAlpha * 0.42})`;
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       for (let i = 0; i < outline.length; i++) {
         ctx.moveTo(ctr.x, ctr.y);
@@ -1064,11 +1207,11 @@ export class Renderer {
       }
       ctx.stroke();
 
-      // Animated optical caustic refraction sweep across crystal facets
+      // Animated optical caustic refraction sweep
       const sweepCycle = (this.timeSec * 0.42 + (c.prisma.id || 1) * 0.29) % 1.8;
       if (sweepCycle < 1.0) {
         const sweepOffset = -110 + sweepCycle * 220;
-        ctx.fillStyle = `rgba(255, 255, 255, ${0.14 + finish.specularAlpha * 0.22})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.18 + finish.specularAlpha * 0.24})`;
         ctx.beginPath();
         ctx.moveTo(ctr.x - 85 + sweepOffset, ctr.y - 88);
         ctx.lineTo(ctr.x - 62 + sweepOffset, ctr.y - 88);
@@ -1078,51 +1221,43 @@ export class Renderer {
         ctx.fill();
       }
 
-      // Iridescent specular prism twin ribbons
-      ctx.fillStyle = `rgba(255, 255, 255, ${finish.specularAlpha * 0.28})`;
+      // Plump 2.5D candy-gloss specular pill & twin catchlight dot
+      const rApprox = Math.max(12, Math.sqrt((c.prisma.area || 2200) / Math.PI));
+      ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.55, 0.28 + finish.specularAlpha * 0.25)})`;
       ctx.beginPath();
-      ctx.moveTo(ctr.x - 85, ctr.y - 82);
-      ctx.lineTo(ctr.x + 85, ctr.y - 26);
-      ctx.lineTo(ctr.x + 85, ctr.y - 8);
-      ctx.lineTo(ctr.x - 85, ctr.y - 62);
-      ctx.closePath();
+      ctx.ellipse(
+        ctr.x - rApprox * 0.28,
+        ctr.y - rApprox * 0.32,
+        rApprox * 0.32,
+        rApprox * 0.13,
+        -0.55,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
 
-      ctx.fillStyle = `rgba(186, 230, 253, ${finish.specularAlpha * 0.16})`;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
       ctx.beginPath();
-      ctx.moveTo(ctr.x - 85, ctr.y - 48);
-      ctx.lineTo(ctr.x + 85, ctr.y + 8);
-      ctx.lineTo(ctr.x + 85, ctr.y + 15);
-      ctx.lineTo(ctr.x - 85, ctr.y - 40);
-      ctx.closePath();
+      ctx.arc(ctr.x - rApprox * 0.08, ctr.y - rApprox * 0.46, Math.max(2.2, rApprox * 0.065), 0, Math.PI * 2);
       ctx.fill();
 
-      // Chromatic dispersion glint near perimeter
-      ctx.strokeStyle = 'rgba(253, 224, 71, 0.28)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(outline[0].x + 1.5, outline[0].y + 1.5);
-      ctx.lineTo(outline[1].x + 1.5, outline[1].y + 1.5);
+      ctx.restore(); // end clip
+
+      // 4. Crisp outer jewel border (bright shimmer during 0.40s split immunity)
+      tracePoly(0);
+      ctx.strokeStyle = inGrace ? '#FFFFFF' : palette.stroke;
+      ctx.lineWidth = inGrace ? 2.8 + graceProgress * 1.2 : 2.3;
       ctx.stroke();
 
-      const coreGlow = ctx.createRadialGradient(ctr.x, ctr.y, 2, ctr.x, ctr.y, 40);
-      coreGlow.addColorStop(0, `rgba(255, 255, 255, ${0.24 * finish.specularAlpha})`);
-      coreGlow.addColorStop(0.55, palette.fill);
-      coreGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      ctx.fillStyle = coreGlow;
-      ctx.fillRect(ctr.x - 45, ctr.y - 45, 90, 90);
-
-      ctx.restore();
-
-      // Crisp specular outer prism highlight
+      // Crisp specular top-left rim highlight
       ctx.beginPath();
       ctx.moveTo(outline[0].x, outline[0].y);
       ctx.lineTo(outline[1].x, outline[1].y);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.7;
       ctx.stroke();
 
-      this._drawFacetGlyph(ctx, ctr.x, ctr.y, palette.glyph, palette.stroke);
+      this._drawFacetGlyph(ctx, ctr.x, ctr.y, palette.glyph, '#FFFFFF');
       this._drawResonanceHaloIfNeeded(ctx, c, ctr);
 
       ctx.restore();
@@ -1166,16 +1301,23 @@ export class Renderer {
     ctx.save();
 
     // Build exact polygon path
-    const traceOutline = () => {
+    const traceOutline = (dy = 0) => {
       ctx.beginPath();
-      ctx.moveTo(outline[0].x, outline[0].y);
+      ctx.moveTo(outline[0].x, outline[0].y + dy);
       for (let i = 1; i < outline.length; i++) {
-        ctx.lineTo(outline[i].x, outline[i].y);
+        ctx.lineTo(outline[i].x, outline[i].y + dy);
       }
       ctx.closePath();
     };
 
-    traceOutline();
+    // 2.5D plump fruit underside extrusion shadow
+    traceOutline(4.4);
+    ctx.fillStyle = fruit.rindOuter;
+    ctx.globalAlpha = 0.72;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    traceOutline(0);
     ctx.save();
     ctx.clip();
 

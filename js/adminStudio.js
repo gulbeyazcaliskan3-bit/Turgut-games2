@@ -161,7 +161,9 @@ export class AdminStudio {
           if (typeof this.app._clearBootTimers === 'function') {
             this.app._clearBootTimers();
           }
-          if (typeof this.app._enterTitleScreen === 'function') {
+          if (typeof this.app._routeAfterAdminClose === 'function') {
+            this.app._routeAfterAdminClose();
+          } else if (typeof this.app._enterTitleScreen === 'function') {
             this.app._enterTitleScreen();
           }
         }
@@ -179,7 +181,7 @@ export class AdminStudio {
 
     // Event delegation on document so any logo / title / mark click works anywhere anytime
     const gateSelector =
-      '#studio-mark-gate, #title-emblem-gate, #intro-emblem-gate, #intro-wordmark-gate, #footer-version-gate, #settings-version-gate, .studio-mark, .title-emblem-lockup, .intro-crest, .intro-wordmark';
+      '#studio-mark-gate, #auth-studio-gate, #title-emblem-gate, #intro-emblem-gate, #intro-wordmark-gate, #footer-version-gate, #settings-version-gate, .studio-mark, .title-emblem-lockup, .intro-crest, .intro-wordmark';
 
     document.addEventListener('pointerdown', (e) => {
       const target = e.target.closest(gateSelector);
@@ -377,7 +379,11 @@ export class AdminStudio {
     }
     const screen = document.getElementById('screen-admin');
     if (screen) screen.classList.remove('active');
-    this.app._enterTitleScreen();
+    if (typeof this.app._routeAfterAdminClose === 'function') {
+      this.app._routeAfterAdminClose();
+    } else {
+      this.app._enterTitleScreen();
+    }
   }
 
   switchTab(tab) {
@@ -696,8 +702,8 @@ export class AdminStudio {
         const empty = document.createElement('div');
         empty.className = 'admin-empty-state';
         empty.textContent = searchVal.trim()
-          ? 'Aramanızla eşleşen Oyuncu ID bulunamadı.'
-          : 'Henüz sunucuya bağlanmış oyuncu yok. Oyun açıldığında Oyuncu ID otomatik listelenir.';
+          ? 'Aramanızla eşleşen @kullanıcı adı veya Oyuncu ID bulunamadı.'
+          : 'Henüz sunucuya kayıtlı hesap veya oyuncu yok. Hesap açıldığında otomatik listelenir.';
         listEl.appendChild(empty);
         return;
       }
@@ -724,45 +730,73 @@ export class AdminStudio {
     const idRow = document.createElement('div');
     idRow.className = 'admin-player-id-line';
 
+    if (p.username) {
+      const userBadge = document.createElement('span');
+      userBadge.className = 'admin-player-username';
+      userBadge.textContent = `@${p.username}`;
+      idRow.appendChild(userBadge);
+    }
+
     const idBadge = document.createElement('span');
     idBadge.className = 'admin-player-id tabular-nums';
     idBadge.textContent = p.playerId;
+    idRow.appendChild(idBadge);
 
-    const nickSpan = document.createElement('span');
-    nickSpan.className = 'admin-player-nick';
-    nickSpan.textContent = p.nickname || 'Oyuncu';
+    if (p.accountId) {
+      const accBadge = document.createElement('span');
+      accBadge.className = 'admin-player-accid tabular-nums';
+      accBadge.textContent = p.accountId;
+      idRow.appendChild(accBadge);
+    }
 
-    if (p.playerId === this.app.saveManager.data.playerId) {
+    if (!p.username || (p.nickname && p.nickname !== p.username)) {
+      const nickSpan = document.createElement('span');
+      nickSpan.className = 'admin-player-nick';
+      nickSpan.textContent = p.nickname || 'Oyuncu';
+      idRow.appendChild(nickSpan);
+    }
+
+    const currentSave = this.app.saveManager.data;
+    const isSelf =
+      p.playerId === currentSave.playerId ||
+      (p.accountId && p.accountId === currentSave.account?.accountId);
+
+    if (isSelf) {
       const selfTag = document.createElement('span');
       selfTag.className = 'admin-tag-self';
       selfTag.textContent = 'Bu Cihaz';
-      idRow.append(idBadge, nickSpan, selfTag);
-    } else {
-      idRow.append(idBadge, nickSpan);
+      idRow.appendChild(selfTag);
     }
 
     const meta = document.createElement('div');
     meta.className = 'admin-player-meta tabular-nums';
-    meta.textContent = `Dust: ${p.prismDust} · Açık Svy: ${p.highestUnlockedLevel} · Yıldız: ${
-      p.stats?.totalStars || 0
-    } · ${p.unlockAllOverride ? 'TÜM BÖLÜMLER AÇIK' : 'Normal İlerleme'}`;
+    meta.textContent = `Dust: ${p.prismDust} · Açık Svy: ${p.highestUnlockedLevel} · Tamamlanan: ${
+      p.stats?.completedLevels || 0
+    } · Yıldız: ${p.stats?.totalStars || 0} · ${
+      p.unlockAllOverride ? 'TÜM BÖLÜMLER AÇIK' : 'Normal İlerleme'
+    }`;
 
     info.append(idRow, meta);
 
     const actions = document.createElement('div');
     actions.className = 'admin-player-actions';
 
+    const targetKey = p.username ? `@${p.username}` : p.playerId;
+
     const plus100 = document.createElement('button');
     plus100.type = 'button';
     plus100.className = 'btn-metal admin-btn-sm';
     plus100.textContent = '+100 Dust';
-    plus100.addEventListener('click', () => this._mutatePlayer(p.playerId, { addDust: 100 }));
+    plus100.addEventListener('click', () => this._mutatePlayer(targetKey, { addDust: 100 }, isSelf));
 
     const plus500 = document.createElement('button');
     plus500.type = 'button';
     plus500.className = 'btn-metal admin-btn-sm';
     plus500.textContent = '+500 Dust';
-    plus500.addEventListener('click', () => this._mutatePlayer(p.playerId, { addDust: 500 }));
+    plus500.addEventListener('click', () => this._mutatePlayer(targetKey, { addDust: 500 }, isSelf));
+
+    const dustGroup = document.createElement('div');
+    dustGroup.className = 'admin-player-field-group';
 
     const dustInput = document.createElement('input');
     dustInput.type = 'number';
@@ -770,37 +804,79 @@ export class AdminStudio {
     dustInput.max = '9999999';
     dustInput.value = String(p.prismDust);
     dustInput.className = 'admin-input admin-input-compact tabular-nums';
-    dustInput.setAttribute('aria-label', `${p.playerId} Dust miktarı`);
+    dustInput.setAttribute('aria-label', `${targetKey} Dust miktarı`);
 
     const setDustBtn = document.createElement('button');
     setDustBtn.type = 'button';
     setDustBtn.className = 'btn-primary-gold admin-btn-sm';
     setDustBtn.textContent = 'Dust Ayarla';
     setDustBtn.addEventListener('click', () =>
-      this._mutatePlayer(p.playerId, { setDust: Math.max(0, Math.round(Number(dustInput.value) || 0)) })
+      this._mutatePlayer(
+        targetKey,
+        { setDust: Math.max(0, Math.round(Number(dustInput.value) || 0)) },
+        isSelf
+      )
     );
+    dustGroup.append(dustInput, setDustBtn);
+
+    const lvlGroup = document.createElement('div');
+    lvlGroup.className = 'admin-player-field-group';
+
+    const maxLvls = Math.max(30, this.liveClient.getTotalLevelsCount());
+    const lvlInput = document.createElement('input');
+    lvlInput.type = 'number';
+    lvlInput.min = '1';
+    lvlInput.max = String(maxLvls);
+    lvlInput.value = String(p.highestUnlockedLevel || 1);
+    lvlInput.className = 'admin-input admin-input-compact tabular-nums';
+    lvlInput.style.width = '72px';
+    lvlInput.setAttribute('aria-label', `${targetKey} Açık Seviye`);
+
+    const setLvlBtn = document.createElement('button');
+    setLvlBtn.type = 'button';
+    setLvlBtn.className = 'btn-metal admin-btn-sm';
+    setLvlBtn.textContent = 'Seviye Ayarla';
+    setLvlBtn.addEventListener('click', () =>
+      this._mutatePlayer(
+        targetKey,
+        {
+          highestUnlockedLevel: Math.max(
+            1,
+            Math.min(maxLvls, Math.round(Number(lvlInput.value) || 1))
+          ),
+        },
+        isSelf
+      )
+    );
+    lvlGroup.append(lvlInput, setLvlBtn);
 
     const unlockBtn = document.createElement('button');
     unlockBtn.type = 'button';
     unlockBtn.className = p.unlockAllOverride ? 'btn-danger-outline admin-btn-sm' : 'btn-metal admin-btn-sm';
     unlockBtn.textContent = p.unlockAllOverride ? 'Tüm Kilitleri Kapat' : 'Tüm Bölümleri Aç';
     unlockBtn.addEventListener('click', () =>
-      this._mutatePlayer(p.playerId, { unlockAllOverride: !p.unlockAllOverride })
+      this._mutatePlayer(targetKey, { unlockAllOverride: !p.unlockAllOverride }, isSelf)
     );
 
-    actions.append(plus100, plus500, dustInput, setDustBtn, unlockBtn);
+    actions.append(plus100, plus500, dustGroup, lvlGroup, unlockBtn);
     row.append(info, actions);
     return row;
   }
 
-  async _mutatePlayer(playerId, patch) {
+  async _mutatePlayer(targetKey, patch, isSelf = false) {
     try {
-      await this.liveClient.updatePlayer(playerId, patch);
-      if (playerId === this.app.saveManager.data.playerId) {
+      await this.liveClient.updatePlayer(targetKey, patch);
+      if (
+        isSelf ||
+        targetKey === this.app.saveManager.data.playerId ||
+        (this.app.saveManager.data.account?.username &&
+          targetKey.replace(/^@/, '').toLowerCase() ===
+            this.app.saveManager.data.account.username.toLowerCase())
+      ) {
         await this.app._syncWithLiveServer();
       }
       await this._loadAndRenderPlayers();
-      this._showStatus(`${playerId} güncellendi.`);
+      this._showStatus(`${targetKey} güncellendi.`);
     } catch (err) {
       this._showStatus(err.message || 'Oyuncu güncellenemedi.', true);
     }

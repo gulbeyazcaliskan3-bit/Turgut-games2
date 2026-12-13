@@ -10,17 +10,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
+  PLAYER_SESSION_COOKIE,
   checkLoginRateLimit,
+  extractPlayerToken,
   getEnvPasscode,
   hashPasswordScrypt,
   issueAdminToken,
+  issuePlayerToken,
   requireAdminAuth,
+  requirePlayerAuth,
   resetLoginRateLimit,
   verifyPasswordScrypt,
   verifyPlaintextPasscode,
+  verifyPlayerToken,
+  type AuthenticatedPlayerRequest,
 } from './server/auth.ts';
 import { PersistenceStore } from './server/store.ts';
-import { clampInt, sanitizePlayerId } from './server/validation.ts';
+import {
+  clampInt,
+  sanitizePlayerId,
+  sanitizeUsername,
+  toPublicAccount,
+} from './server/validation.ts';
 
 export function createApiApp(store: PersistenceStore) {
   const app = express();
@@ -60,6 +71,189 @@ export function createApiApp(store: PersistenceStore) {
       console.error('[API] Failed to read live-config:', err);
       res.status(500).json({ error: 'Canlı yapılandırma okunamadı.' });
     }
+  });
+
+  // =========================================================================
+  // HUB-READY PLAYER ACCOUNT GATE & CLOUD SAVE SYNC
+  // =========================================================================
+  const setPlayerCookie = (res: express.Response, token: string) => {
+    res.cookie(PLAYER_SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+  };
+
+  app.get('/api/auth/check-username', async (req, res) => {
+    try {
+      const username = typeof req.query.username === 'string' ? req.query.username : '';
+      const status = await store.checkUsernameAvailability(username);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(status);
+    } catch (err) {
+      console.error('[API] Check username error:', err);
+      res.status(500).json({ valid: false, available: false, error: 'Kullanıcı adı kontrol edilemedi.' });
+    }
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const clientKey = `auth:${req.ip || 'unknown'}`;
+      const limit = checkLoginRateLimit(clientKey);
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: `Çok fazla deneme yaptınız. Lütfen ${limit.retryAfterSec} saniye bekleyin.`,
+        });
+        return;
+      }
+
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const parsedUser = sanitizeUsername(body.username);
+      if (!parsedUser) {
+        res.status(400).json({
+          error: 'Kullanıcı adı 3-24 karakter olmalı ve yalnızca harf, rakam, _, ., - içermelidir.',
+        });
+        return;
+      }
+
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (password.length < 4 || password.length > 128) {
+        res.status(400).json({ error: 'Şifre en az 4, en fazla 128 karakter olmalıdır.' });
+        return;
+      }
+
+      const passwordHash = hashPasswordScrypt(password);
+      const reg = await store.registerAccount(parsedUser.username, passwordHash, body.seedSave);
+      if (reg.ok === false || 'reason' in reg) {
+        if (reg.reason === 'taken') {
+          res.status(409).json({ error: 'Bu kullanıcı adı başka bir oyuncu tarafından kullanılıyor.' });
+          return;
+        }
+        res.status(400).json({ error: 'Geçersiz kullanıcı adı.' });
+        return;
+      }
+
+      resetLoginRateLimit(clientKey);
+      const token = issuePlayerToken(reg.account.accountId, reg.account.username);
+      setPlayerCookie(res, token);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(201).json({
+        token,
+        account: toPublicAccount(reg.account),
+      });
+    } catch (err) {
+      console.error('[API] Register error:', err);
+      res.status(500).json({ error: 'Hesap oluşturulamadı.' });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const clientKey = `auth:${req.ip || 'unknown'}`;
+      const limit = checkLoginRateLimit(clientKey);
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: `Çok fazla hatalı giriş. Lütfen ${limit.retryAfterSec} saniye bekleyin.`,
+        });
+        return;
+      }
+
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const parsedUser = sanitizeUsername(body.username);
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!parsedUser || !password) {
+        res.status(400).json({ error: 'Kullanıcı adı ve şifre gereklidir.' });
+        return;
+      }
+
+      const account = await store.getAccountByUsername(parsedUser.username);
+      if (!account || !verifyPasswordScrypt(password, account.passwordHash)) {
+        res.status(401).json({ error: 'Kullanıcı adı veya şifre hatalı.' });
+        return;
+      }
+
+      resetLoginRateLimit(clientKey);
+      const touched = (await store.touchAccountLogin(account.accountId)) || account;
+      const token = issuePlayerToken(touched.accountId, touched.username);
+      setPlayerCookie(res, token);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        token,
+        account: toPublicAccount(touched),
+      });
+    } catch (err) {
+      console.error('[API] Login error:', err);
+      res.status(500).json({ error: 'Giriş yapılamadı.' });
+    }
+  });
+
+  app.get('/api/auth/session', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const token = extractPlayerToken(req);
+      const verified = token ? verifyPlayerToken(token) : null;
+      if (!verified) {
+        res.json({ authenticated: false, account: null });
+        return;
+      }
+      const account = await store.getAccountById(verified.accountId);
+      if (!account) {
+        res.json({ authenticated: false, account: null });
+        return;
+      }
+      res.json({
+        authenticated: true,
+        token: token || undefined,
+        account: toPublicAccount(account),
+      });
+    } catch (err) {
+      console.error('[API] Auth session error:', err);
+      res.status(500).json({ error: 'Oturum kontrol edilemedi.' });
+    }
+  });
+
+  app.get('/api/auth/me', requirePlayerAuth, async (req, res) => {
+    try {
+      const auth = (req as AuthenticatedPlayerRequest).playerAuth!;
+      const account = await store.getAccountById(auth.accountId);
+      if (!account) {
+        res.status(401).json({ error: 'Hesap bulunamadı.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ account: toPublicAccount(account) });
+    } catch (err) {
+      console.error('[API] Auth me error:', err);
+      res.status(500).json({ error: 'Hesap bilgisi alınamadı.' });
+    }
+  });
+
+  app.post('/api/auth/sync', requirePlayerAuth, async (req, res) => {
+    try {
+      const auth = (req as AuthenticatedPlayerRequest).playerAuth!;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const incomingSlice = 'prismaSlice' in body ? body.prismaSlice : body;
+      const result = await store.syncAccount(auth.accountId, incomingSlice);
+      if (!result) {
+        res.status(401).json({ error: 'Hesap bulunamadı.' });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        account: toPublicAccount(result.account),
+        grant: result.grant,
+      });
+    } catch (err) {
+      console.error('[API] Auth sync error:', err);
+      res.status(500).json({ error: 'Hesap senkronizasyonu başarısız oldu.' });
+    }
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    res.clearCookie(PLAYER_SESSION_COOKIE, { path: '/' });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true });
   });
 
   // Player registration, Render wake recovery, and admin Dust/unlock sync
@@ -262,20 +456,22 @@ export function createApiApp(store: PersistenceStore) {
 
   app.patch('/api/admin/players/:playerId', requireAdminAuth, async (req, res) => {
     try {
-      const cleanId = sanitizePlayerId(req.params.playerId);
-      if (!cleanId) {
-        res.status(400).json({ error: 'Geçersiz Oyuncu ID formatı.' });
+      const rawTarget = String(req.params.playerId || '').trim();
+      const validPlayerId = sanitizePlayerId(rawTarget);
+      const validUsername = sanitizeUsername(rawTarget.replace(/^@/, ''));
+      if (!validPlayerId && !validUsername && !/^ACC-[A-Z0-9]{6,16}$/i.test(rawTarget)) {
+        res.status(400).json({ error: 'Geçersiz Oyuncu ID veya kullanıcı adı formatı.' });
         return;
       }
       const body = req.body && typeof req.body === 'object' ? req.body : {};
-      const updated = await store.adminUpdatePlayer(cleanId, {
+      const updated = await store.adminUpdatePlayer(rawTarget, {
         addDust: body.addDust,
         setDust: body.setDust,
         unlockAllOverride: body.unlockAllOverride,
         highestUnlockedLevel: body.highestUnlockedLevel,
       });
       if (!updated) {
-        res.status(404).json({ error: 'Bu Oyuncu ID sunucuda bulunamadı.' });
+        res.status(404).json({ error: 'Bu oyuncu veya hesap sunucuda bulunamadı.' });
         return;
       }
       res.json({ player: updated });

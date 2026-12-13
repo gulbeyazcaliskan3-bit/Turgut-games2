@@ -31,6 +31,10 @@ export function createDefaultSave() {
     studio: 'TURGUT_GAMES',
     playerId: generateLocalPlayerId(),
     nickname: 'Oyuncu',
+    account: {
+      accountId: null,
+      username: null,
+    },
     highestUnlockedLevel: 1,
     unlockAllOverride: false,
     prismDust: 35,
@@ -66,6 +70,8 @@ export function createDefaultSave() {
       language: 'tr',
       masterVolume: 0.75,
       sfxVolume: 0.85,
+      musicVolume: 0.55,
+      musicEnabled: true,
       muted: false,
       ambientEnabled: true,
       screenShake: true,
@@ -88,6 +94,10 @@ function mergeSaveWithDefaults(raw) {
       typeof raw.nickname === 'string' && raw.nickname.trim()
         ? raw.nickname.replace(/[<>]/g, '').trim().slice(0, 24)
         : def.nickname,
+    account: {
+      accountId: typeof raw.account?.accountId === 'string' ? raw.account.accountId : null,
+      username: typeof raw.account?.username === 'string' ? raw.account.username : null,
+    },
     highestUnlockedLevel: Math.max(1, Math.min(999, Number(raw.highestUnlockedLevel) || 1)),
     unlockAllOverride: Boolean(raw.unlockAllOverride),
     prismDust: Math.max(0, Math.floor(Number(raw.prismDust) || 0)),
@@ -135,6 +145,8 @@ function mergeSaveWithDefaults(raw) {
       language: raw.settings?.language === 'en' ? 'en' : 'tr',
       masterVolume: clamp01(raw.settings?.masterVolume, def.settings.masterVolume),
       sfxVolume: clamp01(raw.settings?.sfxVolume, def.settings.sfxVolume),
+      musicVolume: clamp01(raw.settings?.musicVolume, def.settings.musicVolume),
+      musicEnabled: raw.settings?.musicEnabled !== false,
       muted: Boolean(raw.settings?.muted),
       ambientEnabled: raw.settings?.ambientEnabled !== false,
       screenShake: raw.settings?.screenShake !== false,
@@ -258,6 +270,57 @@ export class SaveManager {
       this.save();
     }
     return changed;
+  }
+
+  exportSyncableSlice() {
+    const d = this.data;
+    return {
+      highestUnlockedLevel: d.highestUnlockedLevel,
+      unlockAllOverride: Boolean(d.unlockAllOverride),
+      prismDust: d.prismDust,
+      levels: d.levels,
+      powerups: d.powerups,
+      workshop: d.workshop,
+      stats: {
+        ...d.stats,
+        completedLevels: this.getCompletedLevelsCount(),
+        totalStars: this.getTotalStars(),
+      },
+      achievements: d.achievements,
+      settings: d.settings,
+    };
+  }
+
+  applyFullAccountSave(account, grant = null) {
+    if (!account || typeof account !== 'object') return false;
+    const slice = account.games?.prismaSlice;
+    if (!slice || typeof slice !== 'object') return false;
+
+    const merged = mergeSaveWithDefaults({
+      ...slice,
+      playerId: account.playerId,
+      nickname: account.username,
+      account: {
+        accountId: account.accountId,
+        username: account.username,
+      },
+      unlockAllOverride: Boolean(account.unlockAllOverride || slice.unlockAllOverride),
+    });
+
+    this.data = merged;
+    if (grant) {
+      this.applyServerSyncGrant(grant);
+    } else {
+      this.save();
+    }
+    return true;
+  }
+
+  resetForLogout() {
+    const prevSettings = { ...this.data.settings };
+    this.data = createDefaultSave();
+    this.data.settings = prevSettings;
+    this.save();
   }
 
   recordLevelClear(levelId, score, stars, options = {}) {

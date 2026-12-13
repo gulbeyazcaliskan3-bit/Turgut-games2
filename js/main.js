@@ -118,6 +118,9 @@ class PrismaSliceApp {
       ribbon: [],
     };
 
+    this.authMode = 'login';
+    this._usernameCheckTimer = null;
+    this._sessionBootstrapPromise = null;
     this.confirmCallback = null;
     this.introTimers = [];
     this.deferredInstallPrompt = null;
@@ -130,7 +133,6 @@ class PrismaSliceApp {
     this._initPWA();
     this._bindResizeObserver();
     this._bootSequence();
-    this._syncWithLiveServer();
   }
 
   async _syncWithLiveServer() {
@@ -141,6 +143,7 @@ class PrismaSliceApp {
   }
 
   _onLiveConfigUpdated() {
+    this._updateAccountBadge();
     if (this.state === 'title' && !this.activeSubScreen) {
       this._refreshTitleSummary();
     } else if (this.activeSubScreen === 'levels') {
@@ -163,6 +166,8 @@ class PrismaSliceApp {
     this.audio.setVolumes({
       masterVolume: s.masterVolume,
       sfxVolume: s.sfxVolume,
+      musicVolume: s.musicVolume ?? 0.55,
+      musicEnabled: s.musicEnabled !== false,
       muted: s.muted,
       ambientEnabled: s.ambientEnabled,
     });
@@ -177,6 +182,8 @@ class PrismaSliceApp {
     this.vfx.setBlockTheme(equippedTheme);
     this._updateLangButtons();
     this._updateMuteIcons();
+    this._updateMusicIcons();
+    this._updateAccountBadge();
   }
 
   _bindDomEvents() {
@@ -187,9 +194,30 @@ class PrismaSliceApp {
       this._enterLoadingScreen(450);
     });
 
-    // Language switchers on Title
+    // Language switchers on Title & Auth Gate
     document.getElementById('btn-lang-tr').addEventListener('click', () => this._switchLanguage('tr'));
     document.getElementById('btn-lang-en').addEventListener('click', () => this._switchLanguage('en'));
+    document.getElementById('auth-lang-tr')?.addEventListener('click', () => this._switchLanguage('tr'));
+    document.getElementById('auth-lang-en')?.addEventListener('click', () => this._switchLanguage('en'));
+
+    // Auth Gate bindings
+    this._bindAuthEvents();
+
+    // Title account badge -> Account Settings
+    document.getElementById('title-account-pill')?.addEventListener('click', () => {
+      this.audio.playMenuClick();
+      this._openSubScreen('settings');
+    });
+
+    // Music toggles
+    document.getElementById('btn-title-music')?.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this._toggleMusic();
+    });
+    document.getElementById('btn-hud-music')?.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this._toggleMusic();
+    });
 
     // Mute toggles
     document.getElementById('btn-title-mute').addEventListener('click', (e) => {
@@ -200,6 +228,16 @@ class PrismaSliceApp {
       e.currentTarget.blur();
       this._toggleMute();
     });
+
+    // Start background crystal lo-fi music gracefully on first user interaction once past intro/loading
+    const unlockMusicOnGesture = () => {
+      const s = this.saveManager.data.settings;
+      if (s.musicEnabled !== false && !s.muted && this.state !== 'intro' && this.state !== 'loading') {
+        this.audio.startMusic?.();
+      }
+    };
+    window.addEventListener('pointerdown', unlockMusicOnGesture);
+    window.addEventListener('keydown', unlockMusicOnGesture);
 
     // Main Menu Primary & Secondary Actions
     document.getElementById('btn-play').addEventListener('click', (e) => {
@@ -637,6 +675,10 @@ class PrismaSliceApp {
       return;
     }
 
+    if (this.state === 'auth') {
+      return;
+    }
+
     if (this.state === 'title' && !this.activeSubScreen) {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -707,12 +749,19 @@ class PrismaSliceApp {
   _bootSequence() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
+      this._syncWithLiveServer();
       const reqLvl = Number(params.get('level'));
       const maxId = this.liveClient.getTotalLevelsCount();
       const startId = reqLvl >= 1 && reqLvl <= maxId ? reqLvl : 1;
       this.startLevel(startId);
       return;
     }
+
+    // Begin live config + session hydration in parallel with intro/loading animation
+    this._sessionBootstrapPromise = Promise.all([
+      this.liveClient.fetchLiveConfig(),
+      this.liveClient.restoreSession(this.saveManager),
+    ]).catch(() => [null, { authenticated: false }]);
 
     this._setState('intro');
     // Attempt gentle intro chord on first interaction or immediately if allowed
@@ -744,10 +793,207 @@ class PrismaSliceApp {
       if (p < 1) {
         requestAnimationFrame(stepBar);
       } else {
-        this._enterTitleScreen();
+        this._finishLoadingAndRoute();
       }
     };
     requestAnimationFrame(stepBar);
+  }
+
+  async _finishLoadingAndRoute() {
+    let authRes = null;
+    if (this._sessionBootstrapPromise) {
+      const results = await this._sessionBootstrapPromise;
+      authRes = results?.[1] || null;
+      this._sessionBootstrapPromise = null;
+    } else {
+      await this.liveClient.fetchLiveConfig();
+      authRes = await this.liveClient.restoreSession(this.saveManager);
+    }
+
+    if (authRes?.authenticated) {
+      this._initPreferences();
+      this._enterTitleScreen();
+    } else {
+      this._enterAuthScreen('login');
+    }
+  }
+
+  _routeAfterAdminClose() {
+    if (this.liveClient.hasSessionToken() && this.saveManager.data.account?.username) {
+      this._enterTitleScreen();
+    } else {
+      this._enterAuthScreen('login');
+    }
+  }
+
+  _bindAuthEvents() {
+    const tabLogin = document.getElementById('tab-auth-login');
+    const tabRegister = document.getElementById('tab-auth-register');
+    const form = document.getElementById('form-auth');
+    const userInput = document.getElementById('input-auth-username');
+    const pwInput = document.getElementById('input-auth-password');
+    const confirmInput = document.getElementById('input-auth-password-confirm');
+    const togglePwBtn = document.getElementById('btn-auth-toggle-pw');
+    const errorEl = document.getElementById('auth-error');
+    const statusEl = document.getElementById('auth-username-status');
+    const submitBtn = document.getElementById('btn-auth-submit');
+
+    tabLogin?.addEventListener('click', () => {
+      this.audio.playMenuClick();
+      this._setAuthMode('login');
+    });
+
+    tabRegister?.addEventListener('click', () => {
+      this.audio.playMenuClick();
+      this._setAuthMode('register');
+    });
+
+    togglePwBtn?.addEventListener('click', () => {
+      const nextType = pwInput?.type === 'password' ? 'text' : 'password';
+      if (pwInput) pwInput.type = nextType;
+      if (confirmInput) confirmInput.type = nextType;
+    });
+
+    const triggerUsernameCheck = () => {
+      clearTimeout(this._usernameCheckTimer);
+      if (!userInput || !statusEl) return;
+      const raw = userInput.value.trim();
+      if (this.authMode !== 'register' || !raw) {
+        statusEl.textContent = '';
+        statusEl.className = 'auth-field-hint';
+        return;
+      }
+      if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(raw)) {
+        statusEl.textContent = t('auth_invalid_user');
+        statusEl.className = 'auth-field-hint bad';
+        return;
+      }
+      statusEl.textContent = t('auth_checking');
+      statusEl.className = 'auth-field-hint';
+      const checkedVal = raw.toLowerCase();
+      this._usernameCheckTimer = setTimeout(async () => {
+        const res = await this.liveClient.checkUsername(checkedVal);
+        if (this.authMode !== 'register' || userInput.value.trim().toLowerCase() !== checkedVal) {
+          return;
+        }
+        if (res?.valid && res?.available) {
+          statusEl.textContent = t('auth_available');
+          statusEl.className = 'auth-field-hint ok';
+        } else {
+          statusEl.textContent = res?.valid ? t('auth_taken') : t('auth_invalid_user');
+          statusEl.className = 'auth-field-hint bad';
+        }
+      }, 220);
+    };
+
+    userInput?.addEventListener('input', () => {
+      errorEl?.classList.add('hidden');
+      triggerUsernameCheck();
+    });
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!userInput || !pwInput || !errorEl || !submitBtn) return;
+
+      const username = userInput.value.trim();
+      const password = pwInput.value;
+      const confirmPw = confirmInput ? confirmInput.value : '';
+
+      const showErr = (msg) => {
+        errorEl.textContent = msg;
+        errorEl.classList.remove('hidden');
+      };
+
+      errorEl.classList.add('hidden');
+
+      if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(username)) {
+        showErr(t('auth_invalid_user'));
+        userInput.focus();
+        return;
+      }
+      if (password.length < 4) {
+        showErr(t('auth_pw_short'));
+        pwInput.focus();
+        return;
+      }
+      if (this.authMode === 'register' && password !== confirmPw) {
+        showErr(t('auth_pw_mismatch'));
+        confirmInput?.focus();
+        return;
+      }
+
+      submitBtn.disabled = true;
+      try {
+        if (this.authMode === 'register') {
+          await this.liveClient.registerAccount(username, password, this.saveManager);
+        } else {
+          await this.liveClient.loginAccount(username, password, this.saveManager);
+        }
+        pwInput.value = '';
+        if (confirmInput) confirmInput.value = '';
+        this._initPreferences();
+        this.audio.playCrystalShatter?.(3, 'amber');
+        if (this.saveManager.data.settings.musicEnabled !== false && !this.saveManager.data.settings.muted) {
+          this.audio.startMusic?.();
+        }
+        this._enterTitleScreen();
+      } catch (err) {
+        showErr(err?.message || 'Giriş yapılamadı.');
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  }
+
+  _setAuthMode(mode) {
+    const isReg = mode === 'register';
+    this.authMode = isReg ? 'register' : 'login';
+
+    const tabLogin = document.getElementById('tab-auth-login');
+    const tabRegister = document.getElementById('tab-auth-register');
+    const confirmWrap = document.getElementById('auth-confirm-wrap');
+    const pwInput = document.getElementById('input-auth-password');
+    const submitText = document.getElementById('btn-auth-submit-text');
+    const errorEl = document.getElementById('auth-error');
+    const statusEl = document.getElementById('auth-username-status');
+    const userInput = document.getElementById('input-auth-username');
+
+    tabLogin?.classList.toggle('active', !isReg);
+    tabLogin?.setAttribute('aria-selected', String(!isReg));
+    tabRegister?.classList.toggle('active', isReg);
+    tabRegister?.setAttribute('aria-selected', String(isReg));
+    confirmWrap?.classList.toggle('hidden', !isReg);
+    if (pwInput) {
+      pwInput.setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+    }
+    if (submitText) {
+      submitText.textContent = t(isReg ? 'auth_register_btn' : 'auth_login_btn');
+    }
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.classList.add('hidden');
+    }
+    if (!isReg && statusEl) {
+      statusEl.textContent = '';
+      statusEl.className = 'auth-field-hint';
+    } else if (isReg && userInput && userInput.value.trim()) {
+      userInput.dispatchEvent(new Event('input'));
+    }
+  }
+
+  _enterAuthScreen(mode = 'login') {
+    this._stopGameLoop();
+    this._hideAllModals();
+    this.tutorial.hide();
+    this.bgPhysics.stop();
+    this.activeSubScreen = null;
+    this._setState('auth');
+    this._setAuthMode(mode);
+    this._updateLangButtons();
+    const pwInput = document.getElementById('input-auth-password');
+    const confirmInput = document.getElementById('input-auth-password-confirm');
+    if (pwInput) pwInput.value = '';
+    if (confirmInput) confirmInput.value = '';
   }
 
   _enterTitleScreen() {
@@ -757,7 +1003,11 @@ class PrismaSliceApp {
     this.activeSubScreen = null;
     this._setState('title');
     this._refreshTitleSummary();
+    this._updateAccountBadge();
     this.bgPhysics.start();
+    if (this.saveManager.data.settings.musicEnabled !== false && !this.saveManager.data.settings.muted) {
+      this.audio.startMusic?.();
+    }
   }
 
   _openSubScreen(name) {
@@ -769,6 +1019,7 @@ class PrismaSliceApp {
       titleScreen.classList.add('active');
       this.bgPhysics.start();
       this._refreshTitleSummary();
+      this._updateAccountBadge();
       return;
     }
 
@@ -777,9 +1028,13 @@ class PrismaSliceApp {
     const target = document.getElementById(`screen-${name}`);
     if (target) target.classList.add('active');
 
-    if (name === 'levels') this._renderLevelsScreen();
-    else if (name === 'workshop') this._renderWorkshopScreen();
-    else if (name === 'stats') this._renderStatsScreen();
+    if (name === 'levels') {
+      this._renderLevelsScreen();
+      this._syncWithLiveServer();
+    } else if (name === 'workshop') {
+      this._renderWorkshopScreen();
+      this._syncWithLiveServer();
+    } else if (name === 'stats') this._renderStatsScreen();
     else if (name === 'achievements') this._renderAchievementsScreen();
     else if (name === 'settings') this._renderSettingsScreen();
   }
@@ -791,6 +1046,7 @@ class PrismaSliceApp {
     const map = {
       intro: 'screen-intro',
       loading: 'screen-loading',
+      auth: 'screen-auth',
       title: 'screen-title',
       playing: 'screen-game',
       paused: 'screen-game',
@@ -813,6 +1069,7 @@ class PrismaSliceApp {
     document.getElementById('summary-levels').textContent = `${completed} / ${totalLvls}`;
     document.getElementById('summary-stars').textContent = `${stars} / ${maxStars} ★`;
     document.getElementById('summary-dust').textContent = `${dust} Dust`;
+    this._updateAccountBadge();
   }
 
   // =========================================================================
@@ -841,6 +1098,9 @@ class PrismaSliceApp {
     this.audio.setAmbientIntensity(1);
 
     this._setState('playing');
+    if (this.saveManager.data.settings.musicEnabled !== false && !this.saveManager.data.settings.muted) {
+      this.audio.startMusic?.();
+    }
     this.renderer.resize(window.innerWidth, window.innerHeight);
     this._syncHud();
     this._syncPowerupHud();
@@ -1590,15 +1850,24 @@ class PrismaSliceApp {
       : ['crystal'];
     const equippedTheme = save.workshop.equippedBlockTheme || 'crystal';
 
-    const makeWorkshopInfo = (name, desc) => {
+    const makeWorkshopInfo = (name, desc, equipped = false) => {
       const wrap = document.createElement('div');
+      const head = document.createElement('div');
+      head.className = 'workshop-item-head';
       const nameEl = document.createElement('div');
       nameEl.className = 'workshop-item-name';
       nameEl.textContent = name;
+      head.appendChild(nameEl);
+      if (equipped) {
+        const badge = document.createElement('span');
+        badge.className = 'workshop-equipped-pill';
+        badge.textContent = `✓ ${t('equipped')}`;
+        head.appendChild(badge);
+      }
       const descEl = document.createElement('p');
       descEl.className = 'workshop-item-desc';
       descEl.textContent = desc;
-      wrap.append(nameEl, descEl);
+      wrap.append(head, descEl);
       return wrap;
     };
 
@@ -1614,14 +1883,16 @@ class PrismaSliceApp {
       const itemCost = this.liveClient.getThemeCost(item.id, item.cost);
       const owned = itemCost === 0 || unlockedThemes.includes(item.id);
       const equipped = equippedTheme === item.id;
+      const itemLabel = lang === 'en' ? item.nameEn : item.nameTr;
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
       card.dataset.themeId = item.id;
       card.innerHTML = this._renderBlockThemePreview(item.id);
       card.appendChild(
         makeWorkshopInfo(
-          lang === 'en' ? item.nameEn : item.nameTr,
-          lang === 'en' ? item.descEn : item.descTr
+          itemLabel,
+          lang === 'en' ? item.descEn : item.descTr,
+          equipped
         )
       );
       const btn = document.createElement('button');
@@ -1642,6 +1913,8 @@ class PrismaSliceApp {
           this.renderer.setPreferences({ equippedBlockTheme: item.id });
           this.vfx.setBlockTheme(item.id);
           this.saveManager.save();
+          this.liveClient.syncPlayer(this.saveManager);
+          this._showAchievementToast({ kicker: t('workshop_equipped_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       } else {
@@ -1658,12 +1931,13 @@ class PrismaSliceApp {
           }
           save.workshop.equippedBlockTheme = item.id;
           this.audio.setTheme(item.id);
-          this.audio.playCrystalShatter(4, 'ruby');
+          this.audio.playDustPurchase();
           this.renderer.setPreferences({ equippedBlockTheme: item.id });
           this.vfx.setBlockTheme(item.id);
           this.saveManager.save();
           this.liveClient.syncPlayer(this.saveManager);
           this.achievements.evaluate();
+          this._showAchievementToast({ kicker: t('workshop_purchased_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       }
@@ -1686,6 +1960,7 @@ class PrismaSliceApp {
       const itemCost = this.liveClient.getTrailCost(item.id, item.cost);
       const owned = itemCost === 0 || save.workshop.unlockedTrails.includes(item.id);
       const equipped = save.workshop.equippedTrail === item.id;
+      const itemLabel = lang === 'en' ? item.nameEn : item.nameTr;
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
       const swatch = document.createElement('div');
@@ -1694,8 +1969,9 @@ class PrismaSliceApp {
       card.append(
         swatch,
         makeWorkshopInfo(
-          lang === 'en' ? item.nameEn : item.nameTr,
-          lang === 'en' ? item.descEn : item.descTr
+          itemLabel,
+          lang === 'en' ? item.descEn : item.descTr,
+          equipped
         )
       );
       const btn = document.createElement('button');
@@ -1714,6 +1990,8 @@ class PrismaSliceApp {
           save.workshop.equippedTrail = item.id;
           this.renderer.setPreferences({ equippedTrailId: item.id });
           this.saveManager.save();
+          this.liveClient.syncPlayer(this.saveManager);
+          this._showAchievementToast({ kicker: t('workshop_equipped_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       } else {
@@ -1721,7 +1999,7 @@ class PrismaSliceApp {
         btn.disabled = save.prismDust < itemCost;
         btn.addEventListener('click', () => {
           if (save.prismDust < itemCost) return;
-          this.audio.playCrystalShatter(4);
+          this.audio.playDustPurchase();
           save.prismDust -= itemCost;
           save.workshop.unlockedTrails.push(item.id);
           save.workshop.equippedTrail = item.id;
@@ -1729,6 +2007,7 @@ class PrismaSliceApp {
           this.saveManager.save();
           this.liveClient.syncPlayer(this.saveManager);
           this.achievements.evaluate();
+          this._showAchievementToast({ kicker: t('workshop_purchased_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       }
@@ -1751,6 +2030,7 @@ class PrismaSliceApp {
       const itemCost = this.liveClient.getFinishCost(item.id, item.cost);
       const owned = itemCost === 0 || save.workshop.unlockedFinishes.includes(item.id);
       const equipped = save.workshop.equippedFinish === item.id;
+      const itemLabel = lang === 'en' ? item.nameEn : item.nameTr;
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
       const swatch = document.createElement('div');
@@ -1759,8 +2039,9 @@ class PrismaSliceApp {
       card.append(
         swatch,
         makeWorkshopInfo(
-          lang === 'en' ? item.nameEn : item.nameTr,
-          lang === 'en' ? item.descEn : item.descTr
+          itemLabel,
+          lang === 'en' ? item.descEn : item.descTr,
+          equipped
         )
       );
       const btn = document.createElement('button');
@@ -1779,6 +2060,8 @@ class PrismaSliceApp {
           save.workshop.equippedFinish = item.id;
           this.renderer.setPreferences({ equippedFinishId: item.id });
           this.saveManager.save();
+          this.liveClient.syncPlayer(this.saveManager);
+          this._showAchievementToast({ kicker: t('workshop_equipped_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       } else {
@@ -1786,7 +2069,7 @@ class PrismaSliceApp {
         btn.disabled = save.prismDust < itemCost;
         btn.addEventListener('click', () => {
           if (save.prismDust < itemCost) return;
-          this.audio.playCrystalShatter(4);
+          this.audio.playDustPurchase();
           save.prismDust -= itemCost;
           save.workshop.unlockedFinishes.push(item.id);
           save.workshop.equippedFinish = item.id;
@@ -1794,6 +2077,7 @@ class PrismaSliceApp {
           this.saveManager.save();
           this.liveClient.syncPlayer(this.saveManager);
           this.achievements.evaluate();
+          this._showAchievementToast({ kicker: t('workshop_purchased_kicker'), title: itemLabel });
           this._renderWorkshopScreen();
         });
       }
@@ -1810,16 +2094,36 @@ class PrismaSliceApp {
     powGrid.className = 'workshop-grid';
     const livePowCosts = this.liveClient.getPowerupShopCosts();
     const powerSpecs = [
-      { key: 'quake', labelKey: 'power_quake', cost: livePowCosts.quake },
-      { key: 'chroma', labelKey: 'power_chroma', cost: livePowCosts.chroma },
-      { key: 'blade', labelKey: 'power_blade', cost: livePowCosts.blade },
+      {
+        key: 'quake',
+        labelKey: 'power_quake',
+        cost: livePowCosts.quake,
+        svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor" /></svg>`,
+      },
+      {
+        key: 'chroma',
+        labelKey: 'power_chroma',
+        cost: livePowCosts.chroma,
+        svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="3" fill="currentColor" /></svg>`,
+      },
+      {
+        key: 'blade',
+        labelKey: 'power_blade',
+        cost: livePowCosts.blade,
+        svg: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20L20 4M14 4h6v6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`,
+      },
     ];
     for (const ps of powerSpecs) {
       const card = document.createElement('div');
       card.className = 'workshop-card';
       card.innerHTML = `
-        <div class="workshop-item-name">${t(ps.labelKey)}</div>
-        <div class="level-best tabular-nums">×${save.powerups[ps.key]}</div>
+        <div class="workshop-power-head">
+          <div class="workshop-power-title-wrap">
+            <div class="workshop-power-icon">${ps.svg}</div>
+            <div class="workshop-item-name">${t(ps.labelKey)}</div>
+          </div>
+          <div class="level-best tabular-nums">×${save.powerups[ps.key]}</div>
+        </div>
       `;
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1828,11 +2132,12 @@ class PrismaSliceApp {
       btn.disabled = save.prismDust < ps.cost;
       btn.addEventListener('click', () => {
         if (save.prismDust < ps.cost) return;
-        this.audio.playMenuClick();
+        this.audio.playDustPurchase();
         save.prismDust -= ps.cost;
         save.powerups[ps.key] += 1;
         this.saveManager.save();
         this.liveClient.syncPlayer(this.saveManager);
+        this._showAchievementToast({ kicker: t('workshop_supply_kicker'), title: `+1 ${t(ps.labelKey)}` });
         this._renderWorkshopScreen();
       });
       card.appendChild(btn);
@@ -1896,11 +2201,22 @@ class PrismaSliceApp {
   _renderSettingsScreen() {
     const s = this.saveManager.data.settings;
     const playerId = this.saveManager.data.playerId || 'TG-000000';
+    const accountUsername = this.saveManager.data.account?.username || '';
     const nickname = this.saveManager.data.nickname || 'Oyuncu';
+    const musicEnabled = s.musicEnabled !== false;
+    const musicVol = s.musicVolume ?? 0.55;
     const container = document.getElementById('settings-sections');
     container.innerHTML = `
       <div class="settings-card">
         <h3 class="workshop-section-title">${t('setting_account')}</h3>
+        ${
+          accountUsername
+            ? `<div class="settings-row">
+                 <span class="settings-label">${t('account_username_label')}</span>
+                 <span id="settings-account-username" class="player-id-code"></span>
+               </div>`
+            : ''
+        }
         <div class="settings-row">
           <span class="settings-label">${t('player_id_label')}</span>
           <div class="player-id-box">
@@ -1915,6 +2231,9 @@ class PrismaSliceApp {
             <button type="button" id="btn-sync-now" class="btn-primary-gold admin-btn-sm">${t('sync_now_btn')}</button>
           </div>
         </div>
+        <div class="backup-actions" style="margin-top:8px;">
+          <button type="button" id="btn-logout-account" class="btn-danger-outline">${t('auth_logout_btn')}</button>
+        </div>
         <p class="settings-sub" id="settings-sync-feedback"></p>
       </div>
 
@@ -1925,6 +2244,18 @@ class PrismaSliceApp {
           <input id="set-master-vol" type="range" class="range-input" min="0" max="100" value="${Math.round(
             s.masterVolume * 100
           )}" />
+        </div>
+        <div class="settings-row">
+          <label class="settings-label" for="set-music-vol">${t('setting_music_vol')}</label>
+          <input id="set-music-vol" type="range" class="range-input" min="0" max="100" value="${Math.round(
+            musicVol * 100
+          )}" />
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">${t('setting_music_enabled')}</span>
+          <button type="button" id="set-toggle-music" class="toggle-btn ${musicEnabled ? 'on' : ''}">${
+            musicEnabled ? t('on') : t('off')
+          }</button>
         </div>
         <div class="settings-row">
           <label class="settings-label" for="set-sfx-vol">${t('setting_sfx_vol')}</label>
@@ -1991,16 +2322,22 @@ class PrismaSliceApp {
     `;
 
     // Safe text/value assignments (no innerHTML interpolation of user strings)
+    const accUserEl = document.getElementById('settings-account-username');
+    if (accUserEl) accUserEl.textContent = `@${accountUsername}`;
     document.getElementById('settings-player-id').textContent = playerId;
     const nickInput = document.getElementById('set-player-nickname');
-    nickInput.value = nickname;
-    nickInput.addEventListener('change', () => {
-      const cleaned = nickInput.value.replace(/[<>]/g, '').trim().slice(0, 24) || 'Oyuncu';
-      this.saveManager.data.nickname = cleaned;
-      nickInput.value = cleaned;
-      this.saveManager.save();
-      this._syncWithLiveServer();
-    });
+    nickInput.value = accountUsername || nickname;
+    if (accountUsername) {
+      nickInput.readOnly = true;
+    } else {
+      nickInput.addEventListener('change', () => {
+        const cleaned = nickInput.value.replace(/[<>]/g, '').trim().slice(0, 24) || 'Oyuncu';
+        this.saveManager.data.nickname = cleaned;
+        nickInput.value = cleaned;
+        this.saveManager.save();
+        this._syncWithLiveServer();
+      });
+    }
 
     document.getElementById('btn-copy-player-id').addEventListener('click', async () => {
       this.audio.playMenuClick();
@@ -2014,19 +2351,41 @@ class PrismaSliceApp {
 
     document.getElementById('btn-sync-now').addEventListener('click', async () => {
       this.audio.playMenuClick();
-      const cleaned = nickInput.value.replace(/[<>]/g, '').trim().slice(0, 24) || 'Oyuncu';
-      this.saveManager.data.nickname = cleaned;
-      this.saveManager.save();
+      if (!accountUsername) {
+        const cleaned = nickInput.value.replace(/[<>]/g, '').trim().slice(0, 24) || 'Oyuncu';
+        this.saveManager.data.nickname = cleaned;
+        this.saveManager.save();
+      }
       const res = await this._syncWithLiveServer();
       document.getElementById('settings-sync-feedback').textContent = res
         ? t('sync_done')
         : t('sync_offline');
     });
 
+    document.getElementById('btn-logout-account')?.addEventListener('click', () => {
+      this.audio.playMenuClick();
+      this._openConfirm(t('auth_logout_confirm_title'), t('auth_logout_confirm_msg'), async () => {
+        await this.liveClient.logoutAccount(this.saveManager);
+        this.audio.stopMusic?.();
+        this._initPreferences();
+        document.querySelectorAll('.screen--panel').forEach((el) => el.classList.remove('active'));
+        this._enterAuthScreen('login');
+      });
+    });
+
     document.getElementById('set-master-vol').addEventListener('input', (e) => {
       s.masterVolume = Number(e.target.value) / 100;
       this.audio.setVolumes({ masterVolume: s.masterVolume });
       this.saveManager.save();
+    });
+    document.getElementById('set-music-vol').addEventListener('input', (e) => {
+      s.musicVolume = Number(e.target.value) / 100;
+      this.audio.setVolumes({ musicVolume: s.musicVolume });
+      this.saveManager.save();
+    });
+    document.getElementById('set-toggle-music').addEventListener('click', () => {
+      this._toggleMusic();
+      this._renderSettingsScreen();
     });
     document.getElementById('set-sfx-vol').addEventListener('input', (e) => {
       s.sfxVolume = Number(e.target.value) / 100;
@@ -2182,36 +2541,46 @@ class PrismaSliceApp {
       <div class="workshop-preview-stage" aria-label="Pure Crystal Preview">
         <div class="workshop-preview-item">
           <svg viewBox="0 0 40 40" class="workshop-preview-svg" aria-hidden="true">
-            <polygon points="20,5 32,14 27,33 13,33 8,14" fill="rgba(245,158,11,0.4)" stroke="#FBBF24" stroke-width="1.6" />
-            <polygon points="20,5 32,14 20,21" fill="rgba(253,230,138,0.42)" />
+            <polygon points="20,8 32,17 27,36 13,36 8,17" fill="#78350F" />
+            <polygon points="20,5 32,14 27,33 13,33 8,14" fill="rgba(245,158,11,0.78)" stroke="#FDE68A" stroke-width="1.6" />
+            <polygon points="20,5 32,14 20,21" fill="rgba(254,243,199,0.52)" />
+            <ellipse cx="16" cy="13" rx="4.5" ry="1.8" transform="rotate(-20 16 13)" fill="rgba(255,255,255,0.68)" />
           </svg>
           <span class="workshop-preview-label">${t('crystal_amber')}</span>
         </div>
         <div class="workshop-preview-item">
           <svg viewBox="0 0 40 40" class="workshop-preview-svg" aria-hidden="true">
-            <polygon points="20,5 32,20 20,35 8,20" fill="rgba(56,189,248,0.38)" stroke="#7DD3FC" stroke-width="1.6" />
-            <polygon points="20,5 32,20 20,20" fill="rgba(186,230,253,0.42)" />
+            <polygon points="20,8 32,23 20,38 8,23" fill="#0C4A6E" />
+            <polygon points="20,5 32,20 20,35 8,20" fill="rgba(56,189,248,0.78)" stroke="#BAE6FD" stroke-width="1.6" />
+            <polygon points="20,5 32,20 20,20" fill="rgba(224,242,254,0.5)" />
+            <ellipse cx="16" cy="14" rx="4" ry="1.6" transform="rotate(-28 16 14)" fill="rgba(255,255,255,0.68)" />
           </svg>
           <span class="workshop-preview-label">${t('crystal_cyan')}</span>
         </div>
         <div class="workshop-preview-item">
           <svg viewBox="0 0 40 40" class="workshop-preview-svg" aria-hidden="true">
-            <polygon points="20,5 32,12 32,28 20,35 8,28 8,12" fill="rgba(16,185,129,0.38)" stroke="#34D399" stroke-width="1.6" />
-            <polygon points="20,5 32,12 20,20" fill="rgba(167,243,208,0.4)" />
+            <polygon points="20,8 32,15 32,31 20,38 8,31 8,15" fill="#064E3B" />
+            <polygon points="20,5 32,12 32,28 20,35 8,28 8,12" fill="rgba(16,185,129,0.78)" stroke="#A7F3D0" stroke-width="1.6" />
+            <polygon points="20,5 32,12 20,20" fill="rgba(209,250,229,0.48)" />
+            <ellipse cx="15" cy="13" rx="4" ry="1.6" transform="rotate(-18 15 13)" fill="rgba(255,255,255,0.68)" />
           </svg>
           <span class="workshop-preview-label">${t('crystal_emerald')}</span>
         </div>
         <div class="workshop-preview-item">
           <svg viewBox="0 0 40 40" class="workshop-preview-svg" aria-hidden="true">
-            <polygon points="20,5 25,15 35,20 25,25 20,35 15,25 5,20 15,15" fill="rgba(244,63,94,0.38)" stroke="#FB7185" stroke-width="1.6" />
-            <circle cx="20" cy="20" r="3" fill="rgba(254,205,211,0.5)" />
+            <polygon points="20,8 25,18 35,23 25,28 20,38 15,28 5,23 15,18" fill="#881337" />
+            <polygon points="20,5 25,15 35,20 25,25 20,35 15,25 5,20 15,15" fill="rgba(244,63,94,0.8)" stroke="#FECDD3" stroke-width="1.6" />
+            <circle cx="20" cy="20" r="3.4" fill="rgba(255,228,230,0.65)" />
+            <ellipse cx="16" cy="14" rx="3.4" ry="1.5" transform="rotate(-22 16 14)" fill="rgba(255,255,255,0.65)" />
           </svg>
           <span class="workshop-preview-label">${t('crystal_ruby')}</span>
         </div>
         <div class="workshop-preview-item">
           <svg viewBox="0 0 40 40" class="workshop-preview-svg" aria-hidden="true">
-            <polygon points="20,6 33,29 7,29" fill="rgba(167,139,250,0.38)" stroke="#C4B5FD" stroke-width="1.6" />
-            <polygon points="20,6 26,20 14,20" fill="rgba(221,214,254,0.38)" />
+            <polygon points="20,9 33,32 7,32" fill="#4C1D95" />
+            <polygon points="20,6 33,29 7,29" fill="rgba(167,139,250,0.8)" stroke="#DDD6FE" stroke-width="1.6" />
+            <polygon points="20,6 26,20 14,20" fill="rgba(237,233,254,0.48)" />
+            <ellipse cx="18" cy="15" rx="3.2" ry="1.4" transform="rotate(-24 18 15)" fill="rgba(255,255,255,0.65)" />
           </svg>
           <span class="workshop-preview-label">${t('crystal_violet')}</span>
         </div>
@@ -2236,6 +2605,9 @@ class PrismaSliceApp {
     setLanguage(lang);
     applyDomTranslations();
     this._updateLangButtons();
+    if (this.state === 'auth') {
+      this._setAuthMode(this.authMode);
+    }
     this._refreshTitleSummary();
     if (this.activeSubScreen) {
       this._openSubScreen(this.activeSubScreen);
@@ -2246,12 +2618,58 @@ class PrismaSliceApp {
     const lang = getLanguage();
     document.getElementById('btn-lang-tr').classList.toggle('active', lang === 'tr');
     document.getElementById('btn-lang-en').classList.toggle('active', lang === 'en');
+    document.getElementById('auth-lang-tr')?.classList.toggle('active', lang === 'tr');
+    document.getElementById('auth-lang-en')?.classList.toggle('active', lang === 'en');
+  }
+
+  _updateAccountBadge() {
+    const pill = document.getElementById('title-account-pill');
+    const nameEl = document.getElementById('title-account-name');
+    const username = this.saveManager.data.account?.username;
+    if (!pill || !nameEl) return;
+    if (username) {
+      nameEl.textContent = `@${username}`;
+      pill.classList.remove('hidden');
+    } else {
+      pill.classList.add('hidden');
+    }
+  }
+
+  _toggleMusic() {
+    const s = this.saveManager.data.settings;
+    s.musicEnabled = s.musicEnabled === false;
+    this.audio.setVolumes({ musicEnabled: s.musicEnabled });
+    if (s.musicEnabled && !s.muted) {
+      this.audio.startMusic?.();
+    } else {
+      this.audio.stopMusic?.();
+    }
+    this.saveManager.save();
+    this._updateMusicIcons();
+    this.audio.playMenuClick();
+  }
+
+  _updateMusicIcons() {
+    const musicOn = this.saveManager.data.settings.musicEnabled !== false;
+    const btnTitle = document.getElementById('btn-title-music');
+    const btnHud = document.getElementById('btn-hud-music');
+    btnTitle?.classList.toggle('is-off', !musicOn);
+    btnHud?.classList.toggle('is-off', !musicOn);
+    const svgOn = `<path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><circle cx="6" cy="18" r="3" fill="currentColor" /><circle cx="18" cy="16" r="3" fill="currentColor" />`;
+    const svgOff = `<path d="M9 18V5l12-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.45" /><circle cx="6" cy="18" r="3" fill="currentColor" opacity="0.45" /><circle cx="18" cy="16" r="3" fill="currentColor" opacity="0.45" /><line x1="3" y1="3" x2="21" y2="21" stroke="#F43F5E" stroke-width="2.2" stroke-linecap="round" />`;
+    const tIcon = document.getElementById('title-music-icon');
+    const hIcon = document.getElementById('hud-music-icon');
+    if (tIcon) tIcon.innerHTML = musicOn ? svgOn : svgOff;
+    if (hIcon) hIcon.innerHTML = musicOn ? svgOn : svgOff;
   }
 
   _toggleMute() {
     const s = this.saveManager.data.settings;
     s.muted = !s.muted;
     this.audio.setVolumes({ muted: s.muted });
+    if (!s.muted && s.musicEnabled !== false) {
+      this.audio.startMusic?.();
+    }
     this.saveManager.save();
     this._updateMuteIcons();
     if (!s.muted) this.audio.playMenuClick();

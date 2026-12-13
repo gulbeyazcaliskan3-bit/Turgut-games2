@@ -11,6 +11,7 @@ import {
   sanitizeLevelDef,
   sanitizePlayerId,
   sanitizeShopPrices,
+  sanitizeUsername,
 } from '../server/validation.ts';
 import {
   checkLoginRateLimit,
@@ -422,4 +423,194 @@ test('Client LiveClient helpers & SaveManager applyServerSyncGrant merge custom 
   assert.equal(sm.data.prismDust, initialDust + 300);
   assert.equal(sm.data.unlockAllOverride, true);
   assert.equal(sm.data.highestUnlockedLevel, 12);
+
+  // Full hub account hydration updates SaveManager state cleanly
+  const hydrated = sm.applyFullAccountSave({
+    accountId: 'ACC-TEST1234',
+    username: 'TurgutPro',
+    playerId: 'TG-PRO777',
+    unlockAllOverride: false,
+    games: {
+      prismaSlice: {
+        prismDust: 950,
+        highestUnlockedLevel: 18,
+        levels: { '1': { stars: 3, bestScore: 1420, oneSliceMaster: true } },
+        workshop: {
+          equippedBlockTheme: 'fruit_edition',
+          unlockedBlockThemes: ['crystal', 'fruit_edition'],
+        },
+        stats: { totalScore: 1420, completedLevels: 1, totalStars: 3 },
+      },
+    },
+  });
+  assert.equal(hydrated, true);
+  assert.equal(sm.data.account?.username, 'TurgutPro');
+  assert.equal(sm.data.playerId, 'TG-PRO777');
+  assert.equal(sm.data.prismDust, 950);
+  assert.equal(sm.data.highestUnlockedLevel, 18);
+  assert.equal(sm.data.workshop.equippedBlockTheme, 'fruit_edition');
 });
+
+test('Stage 1 Player Accounts API: check-username, unique register, scrypt login, me/sync, and admin @username grants', async () => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'prisma-accounts-'));
+  const prevDataDir = process.env.DATA_DIR;
+  const prevDbUrl = process.env.DATABASE_URL;
+  const prevPass = process.env.ADMIN_PASSCODE;
+
+  process.env.DATA_DIR = tempDir;
+  delete process.env.DATABASE_URL;
+  delete process.env.ADMIN_PASSCODE;
+
+  let server: import('node:http').Server | null = null;
+
+  try {
+    assert.equal(sanitizeUsername('ab')?.username, undefined);
+    assert.equal(sanitizeUsername('Turgut_01')?.username, 'Turgut_01');
+    assert.equal(sanitizeUsername('Turgut_01')?.usernameLower, 'turgut_01');
+
+    const store = new PersistenceStore();
+    await store.init();
+    const app = createApiApp(store);
+    server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+
+    // 1. Live username availability checks
+    const badCheck = await fetch(`${base}/api/auth/check-username?username=ab`).then((r) => r.json());
+    assert.equal(badCheck.valid, false);
+    assert.equal(badCheck.available, false);
+
+    const okCheck = await fetch(`${base}/api/auth/check-username?username=NovaBlade`).then((r) => r.json());
+    assert.equal(okCheck.valid, true);
+    assert.equal(okCheck.available, true);
+
+    // 2. Register unique account
+    const regRes = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'NovaBlade',
+        password: 'super-secret-password',
+      }),
+    });
+    assert.equal(regRes.status, 201);
+    const regData = await regRes.json();
+    assert.ok(regData.token);
+    assert.match(regData.account.accountId, /^ACC-[A-Z0-9]{6,16}$/);
+    assert.match(regData.account.playerId, /^TG-[A-Z0-9]{4,12}$/);
+    assert.equal(regData.account.username, 'NovaBlade');
+    assert.ok(regData.account.games.prismaSlice);
+
+    // 3. Duplicate username rejected case-insensitively (409) & check-username returns taken
+    const takenCheck = await fetch(`${base}/api/auth/check-username?username=novablade`).then((r) =>
+      r.json()
+    );
+    assert.equal(takenCheck.valid, true);
+    assert.equal(takenCheck.available, false);
+
+    const dupReg = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'novablade',
+        password: 'another-password',
+      }),
+    });
+    assert.equal(dupReg.status, 409);
+
+    // 4. Wrong password rejected (401), correct password succeeds (200)
+    const badPw = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'NOVABLADE', password: 'wrong' }),
+    });
+    assert.equal(badPw.status, 401);
+
+    const goodPw = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'NovaBlade', password: 'super-secret-password' }),
+    });
+    assert.equal(goodPw.status, 200);
+    const loginData = await goodPw.json();
+    assert.ok(loginData.token);
+    const userHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${loginData.token}`,
+    };
+
+    // 5. Sync progress & workshop purchases to account, verify via /api/auth/me
+    const syncRes = await fetch(`${base}/api/auth/sync`, {
+      method: 'POST',
+      headers: userHeaders,
+      body: JSON.stringify({
+        prismDust: 480,
+        highestUnlockedLevel: 9,
+        levels: {
+          '1': { stars: 3, bestScore: 1250, oneSliceMaster: true },
+          '2': { stars: 2, bestScore: 890, oneSliceMaster: false },
+        },
+        workshop: {
+          equippedBlockTheme: 'fruit_edition',
+          unlockedBlockThemes: ['crystal', 'fruit_edition'],
+        },
+      }),
+    }).then((r) => r.json());
+    assert.equal(syncRes.account.games.prismaSlice.prismDust, 480);
+    assert.equal(syncRes.account.games.prismaSlice.highestUnlockedLevel, 9);
+
+    const meRes = await fetch(`${base}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${loginData.token}` },
+    }).then((r) => r.json());
+    assert.equal(meRes.account.username, 'NovaBlade');
+    assert.equal(meRes.account.games.prismaSlice.workshop.equippedBlockTheme, 'fruit_edition');
+    assert.equal(meRes.account.games.prismaSlice.levels['1'].bestScore, 1250);
+
+    // 6. Admin sets up passcode, searches by @NovaBlade, grants +500 Dust & highestUnlockedLevel=15
+    const adminSetup = await fetch(`${base}/api/admin/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: 'admin-stage1-pass' }),
+    }).then((r) => r.json());
+    const adminHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${adminSetup.token}`,
+    };
+
+    const searchRes = await fetch(`${base}/api/admin/players?q=@Nova`, {
+      headers: adminHeaders,
+    }).then((r) => r.json());
+    assert.equal(searchRes.players.length, 1);
+    assert.equal(searchRes.players[0].username, 'NovaBlade');
+
+    const patchRes = await fetch(`${base}/api/admin/players/@NovaBlade`, {
+      method: 'PATCH',
+      headers: adminHeaders,
+      body: JSON.stringify({ addDust: 500, highestUnlockedLevel: 15, unlockAllOverride: true }),
+    });
+    assert.equal(patchRes.status, 200);
+
+    // Account sync delivers +500 Dust and updated unlock state
+    const postGrantSync = await fetch(`${base}/api/auth/sync`, {
+      method: 'POST',
+      headers: userHeaders,
+      body: JSON.stringify({
+        prismDust: 480,
+        highestUnlockedLevel: 9,
+      }),
+    }).then((r) => r.json());
+    assert.equal(postGrantSync.grant.dustDelta, 500);
+    assert.equal(postGrantSync.account.games.prismaSlice.prismDust, 980);
+    assert.equal(postGrantSync.account.games.prismaSlice.highestUnlockedLevel, 15);
+    assert.equal(postGrantSync.account.unlockAllOverride, true);
+  } finally {
+    if (server) server.close();
+    if (prevDataDir !== undefined) process.env.DATA_DIR = prevDataDir;
+    else delete process.env.DATA_DIR;
+    if (prevDbUrl !== undefined) process.env.DATABASE_URL = prevDbUrl;
+    if (prevPass !== undefined) process.env.ADMIN_PASSCODE = prevPass;
+    await fs.rm(tempDir, { recursive: true, force: true });
+  }
+});
+

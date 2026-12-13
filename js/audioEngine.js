@@ -42,31 +42,59 @@ const FRUIT_SLICE_TIMBRE = {
   cyan: { thumpHz: 295, crunchHz: 1980, squishHz: 910 }, // Frost Berry: snappy berry pop
 };
 
+const LOFI_CHORD_PROGRESSION = [
+  { bass: 130.81, pad: [196.0, 246.94, 293.66, 329.63], chimes: [659.25, 783.99, 987.77, 1174.66, 783.99, 1046.5] }, // Cmaj9
+  { bass: 110.0, pad: [164.81, 196.0, 246.94, 261.63], chimes: [523.25, 659.25, 783.99, 987.77, 880.0, 659.25] },   // Am9
+  { bass: 87.31, pad: [130.81, 164.81, 196.0, 220.0], chimes: [880.0, 783.99, 659.25, 523.25, 587.33, 783.99] },    // Fmaj9
+  { bass: 98.0, pad: [146.83, 246.94, 329.63, 440.0], chimes: [1174.66, 987.77, 783.99, 659.25, 880.0, 987.77] },   // G6/9
+];
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.sfxGain = null;
+    this.musicGain = null;
+    this.musicFilter = null;
     this.compressor = null;
     this.noiseBuffer = null;
     this.masterVolume = 0.75;
     this.sfxVolume = 0.85;
+    this.musicVolume = 0.55;
+    this.musicEnabled = true;
     this.muted = false;
     this.ambientEnabled = true;
     this.ambientNodes = null;
     this.ambientCombo = 1;
     this.theme = 'crystal'; // 'crystal' | 'fruit_edition'
     this.lastClinkAtMs = 0;
+    this.musicRunning = false;
+    this._musicTimer = null;
+    this._musicNextStepTime = 0;
+    this._musicStep = 0;
   }
 
   ensureContext() {
     if (typeof window === 'undefined') return false;
     if (!this.ctx) {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.userActivation &&
+        !navigator.userActivation.hasBeenActive &&
+        !navigator.userActivation.isActive
+      ) {
+        return false;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return false;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.sfxGain = this.ctx.createGain();
+      this.musicGain = this.ctx.createGain();
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 1750;
+      this.musicFilter.Q.value = 0.7;
 
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         this.compressor = this.ctx.createDynamicsCompressor();
@@ -81,6 +109,8 @@ export class AudioEngine {
         this.sfxGain.connect(this.masterGain);
       }
 
+      this.musicFilter.connect(this.musicGain);
+      this.musicGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
       this._buildNoiseBuffer();
       this.applyVolumes();
@@ -124,10 +154,19 @@ export class AudioEngine {
     }
   }
 
-  setVolumes({ masterVolume, sfxVolume, muted, ambientEnabled }) {
+  setVolumes({ masterVolume, sfxVolume, musicVolume, musicEnabled, muted, ambientEnabled }) {
     if (typeof masterVolume === 'number') this.masterVolume = masterVolume;
     if (typeof sfxVolume === 'number') this.sfxVolume = sfxVolume;
+    if (typeof musicVolume === 'number') this.musicVolume = musicVolume;
     if (typeof muted === 'boolean') this.muted = muted;
+    if (typeof musicEnabled === 'boolean') {
+      this.musicEnabled = musicEnabled;
+      if (!musicEnabled) {
+        this.stopMusic();
+      } else if (this.ctx && !this.musicRunning && !this.muted) {
+        this.startMusic();
+      }
+    }
     if (typeof ambientEnabled === 'boolean') {
       this.ambientEnabled = ambientEnabled;
       if (!ambientEnabled) {
@@ -145,9 +184,125 @@ export class AudioEngine {
     const effectiveMaster = this.muted ? 0 : this.masterVolume;
     this.masterGain.gain.setTargetAtTime(effectiveMaster, now, 0.03);
     this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.02);
+    if (this.musicGain) {
+      const mLevel = this.musicEnabled && !this.muted ? this.musicVolume * 0.42 : 0;
+      this.musicGain.gain.setTargetAtTime(mLevel, now, 0.08);
+    }
     if (this.ambientNodes?.outGain) {
-      const ambLevel = this.ambientEnabled ? 0.095 : 0;
+      const ambLevel = this.ambientEnabled ? 0.08 : 0;
       this.ambientNodes.outGain.gain.setTargetAtTime(ambLevel, now, 0.12);
+    }
+  }
+
+  startMusic() {
+    if (!this.musicEnabled || this.muted) return;
+    if (!this.ensureContext() || !this.musicFilter || this.musicRunning) return;
+    this.musicRunning = true;
+    this._musicStep = 0;
+    this._musicNextStepTime = this.ctx.currentTime + 0.06;
+    this.applyVolumes();
+
+    const stepDur = 30 / 82; // 82 BPM eighth-note (~0.3658s)
+    const schedule = () => {
+      if (!this.musicRunning || !this.ctx || !this.musicEnabled || this.muted) return;
+      if (this.ctx.state === 'suspended') return;
+      const horizon = this.ctx.currentTime + 0.25;
+      while (this._musicNextStepTime < horizon) {
+        this._scheduleMusicStep(this._musicNextStepTime, this._musicStep, stepDur);
+        this._musicNextStepTime += stepDur;
+        this._musicStep = (this._musicStep + 1) % 32;
+      }
+    };
+
+    schedule();
+    this._musicTimer = setInterval(schedule, 90);
+  }
+
+  stopMusic() {
+    this.musicRunning = false;
+    if (this._musicTimer) {
+      clearInterval(this._musicTimer);
+      this._musicTimer = null;
+    }
+    this.applyVolumes();
+  }
+
+  _scheduleMusicStep(t0, step, stepDur) {
+    if (!this.ctx || !this.musicFilter) return;
+    const barIdx = Math.floor(step / 8);
+    const barStep = step % 8;
+    const chord = LOFI_CHORD_PROGRESSION[barIdx];
+    const barDur = stepDur * 8;
+
+    // 1. Warm lo-fi Rhodes/crystal pad chord at downbeat of each bar
+    if (barStep === 0) {
+      const bassOsc = this.ctx.createOscillator();
+      const bassGain = this.ctx.createGain();
+      bassOsc.type = 'triangle';
+      bassOsc.frequency.setValueAtTime(chord.bass, t0);
+      bassGain.gain.setValueAtTime(0.0008, t0);
+      bassGain.gain.linearRampToValueAtTime(0.16, t0 + 0.12);
+      bassGain.gain.exponentialRampToValueAtTime(0.001, t0 + barDur * 0.96);
+      bassOsc.connect(bassGain).connect(this.musicFilter);
+      bassOsc.start(t0);
+      bassOsc.stop(t0 + barDur);
+
+      chord.pad.forEach((hz, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = idx === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(hz, t0);
+        gain.gain.setValueAtTime(0.0005, t0);
+        gain.gain.linearRampToValueAtTime(0.052, t0 + 0.22);
+        gain.gain.exponentialRampToValueAtTime(0.0008, t0 + barDur * 0.94);
+        osc.connect(gain).connect(this.musicFilter);
+        osc.start(t0);
+        osc.stop(t0 + barDur);
+      });
+    }
+
+    // 2. Pillowy lo-fi sub-pulse ("kalp/tok" beat) on beats 1 & 3 (barStep 0, 4)
+    if (barStep === 0 || barStep === 4) {
+      const kick = this.ctx.createOscillator();
+      const kGain = this.ctx.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(barStep === 0 ? 82 : 68, t0);
+      kick.frequency.exponentialRampToValueAtTime(40, t0 + 0.11);
+      kGain.gain.setValueAtTime(barStep === 0 ? 0.13 : 0.085, t0);
+      kGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.13);
+      kick.connect(kGain).connect(this.musicFilter);
+      kick.start(t0);
+      kick.stop(t0 + 0.15);
+    }
+
+    // 3. Crystalline Kalimba / Bell Chime arpeggio notes on gentle syncopated steps
+    const chimeMap = { 0: 0, 2: 1, 3: 2, 5: 3, 6: 4, 7: 5 };
+    if (barStep in chimeMap) {
+      const noteIdx = chimeMap[barStep];
+      const noteHz = chord.chimes[noteIdx % chord.chimes.length];
+      const isFruit = this.theme === 'fruit_edition';
+      const chimeOsc = this.ctx.createOscillator();
+      const chimeGain = this.ctx.createGain();
+      chimeOsc.type = 'sine';
+      chimeOsc.frequency.setValueAtTime(noteHz, t0);
+      chimeGain.gain.setValueAtTime(0.0008, t0);
+      chimeGain.gain.linearRampToValueAtTime(0.085, t0 + 0.01);
+      chimeGain.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.72);
+      chimeOsc.connect(chimeGain).connect(this.musicFilter);
+      chimeOsc.start(t0);
+      chimeOsc.stop(t0 + 0.76);
+
+      // Gentle bell overtone shimmer (octave or woody marimba 3rd partial)
+      const overOsc = this.ctx.createOscillator();
+      const overGain = this.ctx.createGain();
+      overOsc.type = 'sine';
+      overOsc.frequency.setValueAtTime(noteHz * (isFruit ? 3.0 : 2.0), t0);
+      overGain.gain.setValueAtTime(0.0005, t0);
+      overGain.gain.linearRampToValueAtTime(isFruit ? 0.015 : 0.024, t0 + 0.006);
+      overGain.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.28);
+      overOsc.connect(overGain).connect(this.musicFilter);
+      overOsc.start(t0);
+      overOsc.stop(t0 + 0.3);
     }
   }
 
@@ -232,9 +387,14 @@ export class AudioEngine {
 
   setAmbientIntensity(combo = 1) {
     this.ambientCombo = Math.max(1, combo);
-    if (!this.ambientNodes || !this.ctx) return;
+    if (!this.ctx) return;
     const now = this.ctx.currentTime;
     const norm = Math.min(1, (this.ambientCombo - 1) / 5);
+    if (this.musicFilter) {
+      const mBase = this.theme === 'fruit_edition' ? 1950 : 1650;
+      this.musicFilter.frequency.setTargetAtTime(mBase + norm * 950, now, 0.3);
+    }
+    if (!this.ambientNodes) return;
     const baseCut = this.theme === 'fruit_edition' ? 300 : 240;
     const cutoff = baseCut + norm * 420;
     const shimmer = 0.08 + norm * 0.14;
@@ -277,18 +437,30 @@ export class AudioEngine {
   }
 
   /**
-   * Crisp brushed-metal menu button click.
+   * Crisp brushed-metal + tactile low-mid "tok" menu button click.
    */
   playMenuClick() {
     if (!this.ensureContext() || this.muted) return;
     const now = this.ctx.currentTime;
 
+    // Tactile wooden/ceramic "tok" punch
+    const tok = this.ctx.createOscillator();
+    const tokGain = this.ctx.createGain();
+    tok.type = 'sine';
+    tok.frequency.setValueAtTime(220, now);
+    tok.frequency.exponentialRampToValueAtTime(92, now + 0.048);
+    tokGain.gain.setValueAtTime(0.24, now);
+    tokGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+    tok.connect(tokGain).connect(this.sfxGain);
+    tok.start(now);
+    tok.stop(now + 0.06);
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.055);
-    gain.gain.setValueAtTime(0.18, now);
+    osc.frequency.setValueAtTime(460, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.055);
+    gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
     osc.connect(gain).connect(this.sfxGain);
     osc.start(now);
@@ -297,8 +469,8 @@ export class AudioEngine {
     const ping = this.ctx.createOscillator();
     const pingGain = this.ctx.createGain();
     ping.type = 'sine';
-    ping.frequency.setValueAtTime(1680, now);
-    pingGain.gain.setValueAtTime(0.06, now);
+    ping.frequency.setValueAtTime(1560, now);
+    pingGain.gain.setValueAtTime(0.055, now);
     pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
     ping.connect(pingGain).connect(this.sfxGain);
     ping.start(now);
@@ -307,7 +479,7 @@ export class AudioEngine {
 
   /**
    * Theme-aware Slice SFX:
-   * - Crystal mode: crisp laser glass refraction sweep.
+   * - Crystal mode: crisp tactile "tok" impact + laser glass refraction sweep.
    * - Fruit Edition: sharp steel blade swoosh + crisp fibrous crunch ("kıtır") + wet juicy slice.
    */
   playSlice(count = 1, fruitColors = []) {
@@ -319,6 +491,19 @@ export class AudioEngine {
     }
 
     const now = this.ctx.currentTime;
+
+    // Weighty tactile cleave transient ("tok")
+    const tok = this.ctx.createOscillator();
+    const tokGain = this.ctx.createGain();
+    tok.type = 'sine';
+    tok.frequency.setValueAtTime(185 + Math.min(3, count) * 20, now);
+    tok.frequency.exponentialRampToValueAtTime(72, now + 0.065);
+    tokGain.gain.setValueAtTime(0.22, now);
+    tokGain.gain.exponentialRampToValueAtTime(0.001, now + 0.072);
+    tok.connect(tokGain).connect(this.sfxGain);
+    tok.start(now);
+    tok.stop(now + 0.08);
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
@@ -722,11 +907,35 @@ export class AudioEngine {
     osc.connect(gain).connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.075);
+
+    // Tactile jelly block body knock
+    const bodyTok = this.ctx.createOscillator();
+    const bodyGain = this.ctx.createGain();
+    bodyTok.type = 'sine';
+    bodyTok.frequency.setValueAtTime(Math.min(310, 180 + speed * 12), now);
+    bodyTok.frequency.exponentialRampToValueAtTime(98, now + 0.05);
+    bodyGain.gain.setValueAtTime(Math.min(0.11, 0.03 + speed * 0.01), now);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.058);
+    bodyTok.connect(bodyGain).connect(this.sfxGain);
+    bodyTok.start(now);
+    bodyTok.stop(now + 0.065);
   }
 
   playDustPurchase() {
     if (!this.ensureContext() || this.muted) return;
     const now = this.ctx.currentTime;
+
+    const tok = this.ctx.createOscillator();
+    const tokGain = this.ctx.createGain();
+    tok.type = 'sine';
+    tok.frequency.setValueAtTime(240, now);
+    tok.frequency.exponentialRampToValueAtTime(110, now + 0.07);
+    tokGain.gain.setValueAtTime(0.2, now);
+    tokGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.08);
+    tok.connect(tokGain).connect(this.sfxGain);
+    tok.start(now);
+    tok.stop(now + 0.09);
+
     [880.0, 1174.66, 1567.98].forEach((hz, idx) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();

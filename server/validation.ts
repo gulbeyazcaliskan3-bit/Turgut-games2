@@ -58,6 +58,8 @@ export interface PlayerStatsSummary {
 export interface PlayerRecord {
   playerId: string;
   nickname: string;
+  username?: string | null;
+  accountId?: string | null;
   prismDust: number;
   pendingDustDelta: number;
   forcedDust: number | null;
@@ -65,6 +67,82 @@ export interface PlayerRecord {
   unlockAllOverride: boolean;
   stats: PlayerStatsSummary;
   createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface PrismaSliceLevelSave {
+  stars: number;
+  bestScore: number;
+  completed: boolean;
+  oneSliceMaster: boolean;
+}
+
+export interface PrismaSliceGameSave {
+  highestUnlockedLevel: number;
+  unlockAllOverride: boolean;
+  prismDust: number;
+  levels: Record<string, PrismaSliceLevelSave>;
+  powerups: {
+    quake: number;
+    chroma: number;
+    blade: number;
+  };
+  workshop: {
+    unlockedTrails: string[];
+    equippedTrail: string;
+    unlockedFinishes: string[];
+    equippedFinish: string;
+    unlockedBlockThemes: string[];
+    equippedBlockTheme: string;
+  };
+  stats: PlayerStatsSummary & {
+    iceBroken: number;
+    portalWarps: number;
+    powerupsUsed: number;
+    oneSliceClears: number;
+  };
+  achievements: string[];
+  settings: {
+    language: 'tr' | 'en';
+    masterVolume: number;
+    sfxVolume: number;
+    musicVolume: number;
+    musicEnabled: boolean;
+    muted: boolean;
+    ambientEnabled: boolean;
+    screenShake: boolean;
+    haptics: boolean;
+    reduceMotion: boolean;
+  };
+}
+
+export interface AccountRecord {
+  accountId: string;
+  username: string;
+  usernameLower: string;
+  passwordHash: string;
+  playerId: string;
+  pendingDustDelta: number;
+  forcedDust: number | null;
+  unlockAllOverride: boolean;
+  games: {
+    prismaSlice: PrismaSliceGameSave;
+  };
+  createdAt: string;
+  lastLoginAt: string;
+  lastSeenAt: string;
+}
+
+export interface PublicAccount {
+  accountId: string;
+  username: string;
+  playerId: string;
+  unlockAllOverride: boolean;
+  games: {
+    prismaSlice: PrismaSliceGameSave;
+  };
+  createdAt: string;
+  lastLoginAt: string;
   lastSeenAt: string;
 }
 
@@ -561,6 +639,382 @@ export function reconcilePlayerSync(
       dustDelta: deltaToApply,
       unlockAllOverride: updated.unlockAllOverride,
       highestUnlockedLevel: updated.highestUnlockedLevel,
+    },
+  };
+}
+
+export function sanitizeUsername(
+  raw: unknown
+): { username: string; usernameLower: string } | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(trimmed)) {
+    return null;
+  }
+  return {
+    username: trimmed,
+    usernameLower: trimmed.toLowerCase(),
+  };
+}
+
+export function sanitizeAccountId(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim().toUpperCase();
+  return /^ACC-[A-Z0-9]{6,16}$/.test(clean) ? clean : null;
+}
+
+export function generateAccountId(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 10; i++) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return `ACC-${code}`;
+}
+
+export function createDefaultPrismaSliceSave(): PrismaSliceGameSave {
+  return {
+    highestUnlockedLevel: 1,
+    unlockAllOverride: false,
+    prismDust: 35,
+    levels: {},
+    powerups: {
+      quake: 2,
+      chroma: 2,
+      blade: 2,
+    },
+    workshop: {
+      unlockedTrails: ['gold_standard'],
+      equippedTrail: 'gold_standard',
+      unlockedFinishes: ['quartz'],
+      equippedFinish: 'quartz',
+      unlockedBlockThemes: ['crystal'],
+      equippedBlockTheme: 'crystal',
+    },
+    stats: {
+      totalSlices: 0,
+      crystalsShattered: 0,
+      highestCombo: 1,
+      totalScore: 0,
+      completedLevels: 0,
+      totalStars: 0,
+      playTimeSec: 0,
+      iceBroken: 0,
+      portalWarps: 0,
+      powerupsUsed: 0,
+      oneSliceClears: 0,
+    },
+    achievements: [],
+    settings: {
+      language: 'tr',
+      masterVolume: 0.75,
+      sfxVolume: 0.85,
+      musicVolume: 0.55,
+      musicEnabled: true,
+      muted: false,
+      ambientEnabled: true,
+      screenShake: true,
+      haptics: true,
+      reduceMotion: false,
+    },
+  };
+}
+
+function clamp01Server(val: unknown, fallback: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(1, Math.round(num * 1000) / 1000));
+}
+
+function sanitizeIdList(raw: unknown, requiredFirst: string): string[] {
+  const set = new Set<string>([requiredFirst]);
+  if (Array.isArray(raw)) {
+    for (const item of raw.slice(0, 64)) {
+      if (typeof item === 'string') {
+        const clean = item.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+        if (clean) set.add(clean);
+      }
+    }
+  }
+  return Array.from(set);
+}
+
+export function sanitizeGameSliceSave(
+  raw: unknown,
+  fallback = createDefaultPrismaSliceSave()
+): PrismaSliceGameSave {
+  const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const rawPow = (src.powerups && typeof src.powerups === 'object' ? src.powerups : {}) as Record<string, unknown>;
+  const rawWs = (src.workshop && typeof src.workshop === 'object' ? src.workshop : {}) as Record<string, unknown>;
+  const rawStats = (src.stats && typeof src.stats === 'object' ? src.stats : {}) as Record<string, unknown>;
+  const rawSet = (src.settings && typeof src.settings === 'object' ? src.settings : {}) as Record<string, unknown>;
+
+  const levels: Record<string, PrismaSliceLevelSave> = {};
+  let completedCount = 0;
+  let totalStars = 0;
+  let oneSliceFromLevels = 0;
+
+  if (src.levels && typeof src.levels === 'object') {
+    for (const [k, v] of Object.entries(src.levels as Record<string, unknown>)) {
+      const id = clampInt(k, 1, 999, 0);
+      if (id < 1 || !v || typeof v !== 'object') continue;
+      const lv = v as Record<string, unknown>;
+      const stars = clampInt(lv.stars, 0, 3, 0);
+      const completed = Boolean(lv.completed);
+      const oneSliceMaster = Boolean(lv.oneSliceMaster);
+      const bestScore = clampInt(lv.bestScore, 0, 10000000, 0);
+      if (completed) completedCount += 1;
+      totalStars += stars;
+      if (oneSliceMaster) oneSliceFromLevels += 1;
+      levels[String(id)] = { stars, bestScore, completed, oneSliceMaster };
+    }
+  }
+
+  const unlockedTrails = sanitizeIdList(rawWs.unlockedTrails, 'gold_standard');
+  const unlockedFinishes = sanitizeIdList(rawWs.unlockedFinishes, 'quartz');
+  const unlockedBlockThemes = sanitizeIdList(rawWs.unlockedBlockThemes, 'crystal');
+
+  const reqTrail = typeof rawWs.equippedTrail === 'string' ? rawWs.equippedTrail : fallback.workshop.equippedTrail;
+  const reqFinish = typeof rawWs.equippedFinish === 'string' ? rawWs.equippedFinish : fallback.workshop.equippedFinish;
+  const reqTheme =
+    typeof rawWs.equippedBlockTheme === 'string'
+      ? rawWs.equippedBlockTheme
+      : fallback.workshop.equippedBlockTheme;
+
+  const achievements = Array.isArray(src.achievements)
+    ? Array.from(
+        new Set(
+          src.achievements
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48))
+            .filter(Boolean)
+        )
+      ).slice(0, 128)
+    : [];
+
+  return {
+    highestUnlockedLevel: clampInt(src.highestUnlockedLevel, 1, 999, fallback.highestUnlockedLevel),
+    unlockAllOverride: Boolean(src.unlockAllOverride),
+    prismDust: clampInt(src.prismDust, 0, 99999999, fallback.prismDust),
+    levels,
+    powerups: {
+      quake: clampInt(rawPow.quake, 0, 99999, fallback.powerups.quake),
+      chroma: clampInt(rawPow.chroma, 0, 99999, fallback.powerups.chroma),
+      blade: clampInt(rawPow.blade, 0, 99999, fallback.powerups.blade),
+    },
+    workshop: {
+      unlockedTrails,
+      equippedTrail: unlockedTrails.includes(reqTrail) ? reqTrail : 'gold_standard',
+      unlockedFinishes,
+      equippedFinish: unlockedFinishes.includes(reqFinish) ? reqFinish : 'quartz',
+      unlockedBlockThemes,
+      equippedBlockTheme: unlockedBlockThemes.includes(reqTheme) ? reqTheme : 'crystal',
+    },
+    stats: {
+      totalSlices: clampInt(rawStats.totalSlices, 0, 10000000, 0),
+      crystalsShattered: clampInt(rawStats.crystalsShattered, 0, 10000000, 0),
+      highestCombo: clampInt(rawStats.highestCombo, 1, 999, 1),
+      totalScore: clampInt(rawStats.totalScore, 0, 1000000000, 0),
+      completedLevels: Math.max(completedCount, clampInt(rawStats.completedLevels, 0, 999, 0)),
+      totalStars: Math.max(totalStars, clampInt(rawStats.totalStars, 0, 3000, 0)),
+      playTimeSec: clampInt(rawStats.playTimeSec, 0, 100000000, 0),
+      iceBroken: clampInt(rawStats.iceBroken, 0, 10000000, 0),
+      portalWarps: clampInt(rawStats.portalWarps, 0, 10000000, 0),
+      powerupsUsed: clampInt(rawStats.powerupsUsed, 0, 10000000, 0),
+      oneSliceClears: Math.max(oneSliceFromLevels, clampInt(rawStats.oneSliceClears, 0, 999, 0)),
+    },
+    achievements,
+    settings: {
+      language: rawSet.language === 'en' ? 'en' : 'tr',
+      masterVolume: clamp01Server(rawSet.masterVolume, fallback.settings.masterVolume),
+      sfxVolume: clamp01Server(rawSet.sfxVolume, fallback.settings.sfxVolume),
+      musicVolume: clamp01Server(rawSet.musicVolume, fallback.settings.musicVolume),
+      musicEnabled: rawSet.musicEnabled !== false,
+      muted: Boolean(rawSet.muted),
+      ambientEnabled: rawSet.ambientEnabled !== false,
+      screenShake: rawSet.screenShake !== false,
+      haptics: rawSet.haptics !== false,
+      reduceMotion: Boolean(rawSet.reduceMotion),
+    },
+  };
+}
+
+export function sanitizeAccountRecord(raw: unknown): AccountRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const user = sanitizeUsername(r.username);
+  const accountId = sanitizeAccountId(r.accountId);
+  const playerId = sanitizePlayerId(r.playerId);
+  const passwordHash = typeof r.passwordHash === 'string' ? r.passwordHash : '';
+  if (!user || !accountId || !playerId || !passwordHash.includes(':')) return null;
+
+  const gamesObj = (r.games && typeof r.games === 'object' ? r.games : {}) as Record<string, unknown>;
+  const prismaSlice = sanitizeGameSliceSave(gamesObj.prismaSlice);
+  const now = new Date().toISOString();
+
+  return {
+    accountId,
+    username: user.username,
+    usernameLower: user.usernameLower,
+    passwordHash,
+    playerId,
+    pendingDustDelta: clampInt(r.pendingDustDelta, -999999, 999999, 0),
+    forcedDust:
+      r.forcedDust === null || r.forcedDust === undefined
+        ? null
+        : clampInt(r.forcedDust, 0, 99999999, 0),
+    unlockAllOverride: Boolean(r.unlockAllOverride || prismaSlice.unlockAllOverride),
+    games: {
+      prismaSlice: {
+        ...prismaSlice,
+        unlockAllOverride: Boolean(r.unlockAllOverride || prismaSlice.unlockAllOverride),
+      },
+    },
+    createdAt: typeof r.createdAt === 'string' ? r.createdAt : now,
+    lastLoginAt: typeof r.lastLoginAt === 'string' ? r.lastLoginAt : now,
+    lastSeenAt: typeof r.lastSeenAt === 'string' ? r.lastSeenAt : now,
+  };
+}
+
+export function toPublicAccount(account: AccountRecord): PublicAccount {
+  return {
+    accountId: account.accountId,
+    username: account.username,
+    playerId: account.playerId,
+    unlockAllOverride: account.unlockAllOverride,
+    games: {
+      prismaSlice: account.games.prismaSlice,
+    },
+    createdAt: account.createdAt,
+    lastLoginAt: account.lastLoginAt,
+    lastSeenAt: account.lastSeenAt,
+  };
+}
+
+export function reconcileAccountSync(
+  existing: AccountRecord,
+  incomingSliceRaw: unknown,
+  nowIso = new Date().toISOString()
+): {
+  account: AccountRecord;
+  grant: {
+    forcedDust: number | null;
+    dustDelta: number;
+    unlockAllOverride: boolean;
+    highestUnlockedLevel: number;
+  };
+} {
+  const incoming = sanitizeGameSliceSave(incomingSliceRaw, existing.games.prismaSlice);
+  const forcedDustToApply = existing.forcedDust;
+  const deltaToApply = existing.pendingDustDelta;
+
+  let nextDust: number;
+  if (forcedDustToApply !== null) {
+    nextDust = Math.max(0, forcedDustToApply);
+  } else {
+    nextDust = Math.max(0, incoming.prismDust + deltaToApply);
+  }
+
+  const prevSlice = existing.games.prismaSlice;
+  const mergedLevels: Record<string, PrismaSliceLevelSave> = { ...prevSlice.levels };
+  for (const [k, v] of Object.entries(incoming.levels)) {
+    const prevLv = mergedLevels[k];
+    if (!prevLv) {
+      mergedLevels[k] = v;
+    } else {
+      mergedLevels[k] = {
+        stars: Math.max(prevLv.stars, v.stars),
+        bestScore: Math.max(prevLv.bestScore, v.bestScore),
+        completed: Boolean(prevLv.completed || v.completed),
+        oneSliceMaster: Boolean(prevLv.oneSliceMaster || v.oneSliceMaster),
+      };
+    }
+  }
+
+  let completedCount = 0;
+  let totalStars = 0;
+  let oneSliceCount = 0;
+  for (const lv of Object.values(mergedLevels)) {
+    if (lv.completed) completedCount += 1;
+    totalStars += lv.stars;
+    if (lv.oneSliceMaster) oneSliceCount += 1;
+  }
+
+  const unlockedTrails = sanitizeIdList(
+    [...prevSlice.workshop.unlockedTrails, ...incoming.workshop.unlockedTrails],
+    'gold_standard'
+  );
+  const unlockedFinishes = sanitizeIdList(
+    [...prevSlice.workshop.unlockedFinishes, ...incoming.workshop.unlockedFinishes],
+    'quartz'
+  );
+  const unlockedBlockThemes = sanitizeIdList(
+    [...prevSlice.workshop.unlockedBlockThemes, ...incoming.workshop.unlockedBlockThemes],
+    'crystal'
+  );
+
+  const achievements = Array.from(
+    new Set([...prevSlice.achievements, ...incoming.achievements])
+  );
+
+  const nextHighest = Math.max(prevSlice.highestUnlockedLevel, incoming.highestUnlockedLevel);
+  const unlockAllOverride = Boolean(existing.unlockAllOverride || prevSlice.unlockAllOverride);
+
+  const nextSlice: PrismaSliceGameSave = {
+    highestUnlockedLevel: nextHighest,
+    unlockAllOverride,
+    prismDust: nextDust,
+    levels: mergedLevels,
+    powerups: incoming.powerups,
+    workshop: {
+      unlockedTrails,
+      equippedTrail: unlockedTrails.includes(incoming.workshop.equippedTrail)
+        ? incoming.workshop.equippedTrail
+        : prevSlice.workshop.equippedTrail,
+      unlockedFinishes,
+      equippedFinish: unlockedFinishes.includes(incoming.workshop.equippedFinish)
+        ? incoming.workshop.equippedFinish
+        : prevSlice.workshop.equippedFinish,
+      unlockedBlockThemes,
+      equippedBlockTheme: unlockedBlockThemes.includes(incoming.workshop.equippedBlockTheme)
+        ? incoming.workshop.equippedBlockTheme
+        : prevSlice.workshop.equippedBlockTheme,
+    },
+    stats: {
+      totalSlices: Math.max(prevSlice.stats.totalSlices, incoming.stats.totalSlices),
+      crystalsShattered: Math.max(prevSlice.stats.crystalsShattered, incoming.stats.crystalsShattered),
+      highestCombo: Math.max(prevSlice.stats.highestCombo, incoming.stats.highestCombo),
+      totalScore: Math.max(prevSlice.stats.totalScore, incoming.stats.totalScore),
+      completedLevels: Math.max(completedCount, prevSlice.stats.completedLevels, incoming.stats.completedLevels),
+      totalStars: Math.max(totalStars, prevSlice.stats.totalStars, incoming.stats.totalStars),
+      playTimeSec: Math.max(prevSlice.stats.playTimeSec, incoming.stats.playTimeSec),
+      iceBroken: Math.max(prevSlice.stats.iceBroken, incoming.stats.iceBroken),
+      portalWarps: Math.max(prevSlice.stats.portalWarps, incoming.stats.portalWarps),
+      powerupsUsed: Math.max(prevSlice.stats.powerupsUsed, incoming.stats.powerupsUsed),
+      oneSliceClears: Math.max(oneSliceCount, prevSlice.stats.oneSliceClears, incoming.stats.oneSliceClears),
+    },
+    achievements,
+    settings: incoming.settings,
+  };
+
+  const updated: AccountRecord = {
+    ...existing,
+    pendingDustDelta: 0,
+    forcedDust: null,
+    unlockAllOverride,
+    games: {
+      prismaSlice: nextSlice,
+    },
+    lastSeenAt: nowIso,
+  };
+
+  return {
+    account: updated,
+    grant: {
+      forcedDust: forcedDustToApply,
+      dustDelta: deltaToApply,
+      unlockAllOverride,
+      highestUnlockedLevel: nextHighest,
     },
   };
 }

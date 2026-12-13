@@ -9,14 +9,23 @@ import path from 'node:path';
 import { Pool } from 'pg';
 import {
   createDefaultLiveConfig,
+  createDefaultPrismaSliceSave,
+  generateAccountId,
+  generatePlayerId,
+  reconcileAccountSync,
   reconcilePlayerSync,
+  sanitizeAccountId,
+  sanitizeAccountRecord,
+  sanitizeGameSliceSave,
   sanitizeLevelDef,
   sanitizeLiveConfig,
   sanitizePlayerId,
   sanitizePlayerRecord,
   sanitizeShopPrices,
+  sanitizeUsername,
   clampInt,
   clampNumber,
+  type AccountRecord,
   type LiveConfig,
   type LiveLevelDef,
   type PlayerRecord,
@@ -30,6 +39,7 @@ export interface PersistentSnapshot {
   adminPasswordHash: string | null;
   liveConfig: LiveConfig;
   players: Record<string, PlayerRecord>;
+  accounts: Record<string, AccountRecord>;
 }
 
 function resolveDataDir(): { dir: string; explicit: boolean } {
@@ -48,6 +58,7 @@ function createEmptySnapshot(): PersistentSnapshot {
     adminPasswordHash: null,
     liveConfig: createDefaultLiveConfig(),
     players: {},
+    accounts: {},
   };
 }
 
@@ -127,6 +138,20 @@ export class PersistenceStore {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE TABLE IF NOT EXISTS prisma_accounts (
+        account_id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        username_lower TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        player_id TEXT UNIQUE NOT NULL,
+        pending_dust_delta INTEGER NOT NULL DEFAULT 0,
+        forced_dust INTEGER,
+        unlock_all_override BOOLEAN NOT NULL DEFAULT FALSE,
+        games_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_login_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
     `);
 
     const cfgCheck = await this.pool.query('SELECT id FROM prisma_live_config WHERE id = 1');
@@ -157,12 +182,20 @@ export class PersistenceStore {
           if (rec) players[rec.playerId] = rec;
         }
       }
+      const accounts: Record<string, AccountRecord> = {};
+      if (parsed.accounts && typeof parsed.accounts === 'object') {
+        for (const v of Object.values(parsed.accounts)) {
+          const acc = sanitizeAccountRecord(v);
+          if (acc) accounts[acc.accountId] = acc;
+        }
+      }
       this.memorySnapshot = {
         version: 1,
         adminPasswordHash:
           typeof parsed.adminPasswordHash === 'string' ? parsed.adminPasswordHash : null,
         liveConfig: sanitizeLiveConfig(parsed.liveConfig),
         players,
+        accounts,
       };
     } catch {
       this.memorySnapshot = createEmptySnapshot();
@@ -345,6 +378,252 @@ export class PersistenceStore {
     await this.saveDiskSnapshot();
   }
 
+  // =========================================================================
+  // HUB-READY PLAYER ACCOUNTS (UNIQUE USERNAME + PASSWORD)
+  // =========================================================================
+  async checkUsernameAvailability(rawUsername: unknown): Promise<{
+    valid: boolean;
+    available: boolean;
+    username?: string;
+    reason?: 'invalid' | 'taken';
+  }> {
+    const clean = sanitizeUsername(rawUsername);
+    if (!clean) {
+      return { valid: false, available: false, reason: 'invalid' };
+    }
+    const existing = await this.getAccountByUsername(clean.username);
+    if (existing) {
+      return { valid: true, available: false, username: clean.username, reason: 'taken' };
+    }
+    return { valid: true, available: true, username: clean.username };
+  }
+
+  private rowToAccount(row: Record<string, unknown>): AccountRecord | null {
+    return sanitizeAccountRecord({
+      accountId: row.account_id,
+      username: row.username,
+      usernameLower: row.username_lower,
+      passwordHash: row.password_hash,
+      playerId: row.player_id,
+      pendingDustDelta: row.pending_dust_delta,
+      forcedDust: row.forced_dust,
+      unlockAllOverride: row.unlock_all_override,
+      games: row.games_json,
+      createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+      lastLoginAt: row.last_login_at instanceof Date ? row.last_login_at.toISOString() : String(row.last_login_at),
+      lastSeenAt: row.last_seen_at instanceof Date ? row.last_seen_at.toISOString() : String(row.last_seen_at),
+    });
+  }
+
+  async getAccountByUsername(rawUsername: string): Promise<AccountRecord | null> {
+    const clean = sanitizeUsername(rawUsername);
+    if (!clean) return null;
+
+    if (this.mode === 'postgres' && this.pool) {
+      const res = await this.pool.query(
+        'SELECT * FROM prisma_accounts WHERE username_lower = $1 LIMIT 1',
+        [clean.usernameLower]
+      );
+      return res.rows[0] ? this.rowToAccount(res.rows[0]) : null;
+    }
+
+    for (const acc of Object.values(this.memorySnapshot.accounts)) {
+      if (acc.usernameLower === clean.usernameLower) return acc;
+    }
+    return null;
+  }
+
+  async getAccountById(rawAccountId: string): Promise<AccountRecord | null> {
+    const accountId = sanitizeAccountId(rawAccountId);
+    if (!accountId) return null;
+
+    if (this.mode === 'postgres' && this.pool) {
+      const res = await this.pool.query(
+        'SELECT * FROM prisma_accounts WHERE account_id = $1 LIMIT 1',
+        [accountId]
+      );
+      return res.rows[0] ? this.rowToAccount(res.rows[0]) : null;
+    }
+
+    return this.memorySnapshot.accounts[accountId] || null;
+  }
+
+  async getAccountByPlayerId(rawPlayerId: string): Promise<AccountRecord | null> {
+    const playerId = sanitizePlayerId(rawPlayerId);
+    if (!playerId) return null;
+
+    if (this.mode === 'postgres' && this.pool) {
+      const res = await this.pool.query(
+        'SELECT * FROM prisma_accounts WHERE player_id = $1 LIMIT 1',
+        [playerId]
+      );
+      return res.rows[0] ? this.rowToAccount(res.rows[0]) : null;
+    }
+
+    for (const acc of Object.values(this.memorySnapshot.accounts)) {
+      if (acc.playerId === playerId) return acc;
+    }
+    return null;
+  }
+
+  private async upsertAccountRecord(account: AccountRecord): Promise<void> {
+    if (this.mode === 'postgres' && this.pool) {
+      await this.pool.query(
+        `INSERT INTO prisma_accounts (
+           account_id, username, username_lower, password_hash, player_id,
+           pending_dust_delta, forced_dust, unlock_all_override, games_json,
+           created_at, last_login_at, last_seen_at
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::timestamptz, $11::timestamptz, $12::timestamptz)
+         ON CONFLICT (account_id) DO UPDATE SET
+           username = EXCLUDED.username,
+           username_lower = EXCLUDED.username_lower,
+           password_hash = EXCLUDED.password_hash,
+           player_id = EXCLUDED.player_id,
+           pending_dust_delta = EXCLUDED.pending_dust_delta,
+           forced_dust = EXCLUDED.forced_dust,
+           unlock_all_override = EXCLUDED.unlock_all_override,
+           games_json = EXCLUDED.games_json,
+           last_login_at = EXCLUDED.last_login_at,
+           last_seen_at = EXCLUDED.last_seen_at`,
+        [
+          account.accountId,
+          account.username,
+          account.usernameLower,
+          account.passwordHash,
+          account.playerId,
+          account.pendingDustDelta,
+          account.forcedDust,
+          account.unlockAllOverride,
+          JSON.stringify(account.games),
+          account.createdAt,
+          account.lastLoginAt,
+          account.lastSeenAt,
+        ]
+      );
+      return;
+    }
+
+    this.memorySnapshot.accounts[account.accountId] = account;
+    await this.saveDiskSnapshot();
+  }
+
+  private accountToPlayerRecord(account: AccountRecord): PlayerRecord {
+    const slice = account.games.prismaSlice;
+    return {
+      playerId: account.playerId,
+      nickname: account.username,
+      username: account.username,
+      accountId: account.accountId,
+      prismDust: slice.prismDust,
+      pendingDustDelta: account.pendingDustDelta,
+      forcedDust: account.forcedDust,
+      highestUnlockedLevel: slice.highestUnlockedLevel,
+      unlockAllOverride: account.unlockAllOverride,
+      stats: {
+        totalSlices: slice.stats.totalSlices,
+        crystalsShattered: slice.stats.crystalsShattered,
+        highestCombo: slice.stats.highestCombo,
+        totalScore: slice.stats.totalScore,
+        completedLevels: slice.stats.completedLevels,
+        totalStars: slice.stats.totalStars,
+        playTimeSec: slice.stats.playTimeSec,
+      },
+      createdAt: account.createdAt,
+      lastSeenAt: account.lastSeenAt,
+    };
+  }
+
+  async registerAccount(
+    rawUsername: unknown,
+    passwordHash: string,
+    seedSliceRaw?: unknown
+  ): Promise<
+    | { ok: true; account: AccountRecord }
+    | { ok: false; reason: 'invalid' | 'taken' }
+  > {
+    const clean = sanitizeUsername(rawUsername);
+    if (!clean) return { ok: false, reason: 'invalid' };
+
+    return this.withWriteLock(async () => {
+      const existing = await this.getAccountByUsername(clean.username);
+      if (existing) {
+        return { ok: false, reason: 'taken' };
+      }
+
+      let accountId = generateAccountId();
+      while (await this.getAccountById(accountId)) {
+        accountId = generateAccountId();
+      }
+
+      let playerId = generatePlayerId();
+      while ((await this.getPlayer(playerId)) || (await this.getAccountByPlayerId(playerId))) {
+        playerId = generatePlayerId();
+      }
+
+      const seedSlice =
+        seedSliceRaw && typeof seedSliceRaw === 'object'
+          ? sanitizeGameSliceSave(seedSliceRaw, createDefaultPrismaSliceSave())
+          : createDefaultPrismaSliceSave();
+      const nowIso = new Date().toISOString();
+
+      const account: AccountRecord = {
+        accountId,
+        username: clean.username,
+        usernameLower: clean.usernameLower,
+        passwordHash,
+        playerId,
+        pendingDustDelta: 0,
+        forcedDust: null,
+        unlockAllOverride: Boolean(seedSlice.unlockAllOverride),
+        games: {
+          prismaSlice: seedSlice,
+        },
+        createdAt: nowIso,
+        lastLoginAt: nowIso,
+        lastSeenAt: nowIso,
+      };
+
+      try {
+        await this.upsertAccountRecord(account);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (msg.toLowerCase().includes('unique') || msg.toLowerCase().includes('duplicate')) {
+          return { ok: false, reason: 'taken' };
+        }
+        throw err;
+      }
+
+      await this.upsertPlayerRecord(this.accountToPlayerRecord(account));
+      return { ok: true, account };
+    });
+  }
+
+  async touchAccountLogin(accountId: string): Promise<AccountRecord | null> {
+    return this.withWriteLock(async () => {
+      const acc = await this.getAccountById(accountId);
+      if (!acc) return null;
+      const nowIso = new Date().toISOString();
+      const next: AccountRecord = {
+        ...acc,
+        lastLoginAt: nowIso,
+        lastSeenAt: nowIso,
+      };
+      await this.upsertAccountRecord(next);
+      return next;
+    });
+  }
+
+  async syncAccount(accountId: string, incomingSlice: unknown) {
+    return this.withWriteLock(async () => {
+      const existing = await this.getAccountById(accountId);
+      if (!existing) return null;
+      const { account, grant } = reconcileAccountSync(existing, incomingSlice);
+      await this.upsertAccountRecord(account);
+      await this.upsertPlayerRecord(this.accountToPlayerRecord(account));
+      return { account, grant };
+    });
+  }
+
   async syncPlayer(input: SyncPayloadInput) {
     return this.withWriteLock(async () => {
       const validId = sanitizePlayerId(input.playerId);
@@ -396,22 +675,31 @@ export class PersistenceStore {
   }
 
   async listPlayers(searchQuery = ''): Promise<PlayerRecord[]> {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim().replace(/^@/, '').toLowerCase();
     if (this.mode === 'postgres' && this.pool) {
       const res = q
         ? await this.pool.query(
-            `SELECT * FROM prisma_players
-             WHERE LOWER(player_id) LIKE $1 OR LOWER(nickname) LIKE $1
-             ORDER BY last_seen_at DESC
+            `SELECT p.*, a.username AS acc_username, a.account_id AS acc_id
+             FROM prisma_players p
+             LEFT JOIN prisma_accounts a ON a.player_id = p.player_id
+             WHERE LOWER(p.player_id) LIKE $1
+                OR LOWER(p.nickname) LIKE $1
+                OR LOWER(COALESCE(a.username, '')) LIKE $1
+                OR LOWER(COALESCE(a.account_id, '')) LIKE $1
+             ORDER BY p.last_seen_at DESC
              LIMIT 100`,
             [`%${q}%`]
           )
         : await this.pool.query(
-            'SELECT * FROM prisma_players ORDER BY last_seen_at DESC LIMIT 100'
+            `SELECT p.*, a.username AS acc_username, a.account_id AS acc_id
+             FROM prisma_players p
+             LEFT JOIN prisma_accounts a ON a.player_id = p.player_id
+             ORDER BY p.last_seen_at DESC
+             LIMIT 100`
           );
       return res.rows
-        .map((row) =>
-          sanitizePlayerRecord({
+        .map((row) => {
+          const rec = sanitizePlayerRecord({
             playerId: row.player_id,
             nickname: row.nickname,
             prismDust: row.prism_dust,
@@ -422,17 +710,41 @@ export class PersistenceStore {
             stats: row.stats_json,
             createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
             lastSeenAt: row.last_seen_at instanceof Date ? row.last_seen_at.toISOString() : String(row.last_seen_at),
-          })
-        )
+          });
+          if (!rec) return null;
+          if (typeof row.acc_username === 'string' && row.acc_username) {
+            rec.username = row.acc_username;
+          }
+          if (typeof row.acc_id === 'string' && row.acc_id) {
+            rec.accountId = row.acc_id;
+          }
+          return rec;
+        })
         .filter((x): x is PlayerRecord => x !== null);
     }
 
-    const all = Object.values(this.memorySnapshot.players);
+    const byPlayerId = new Map<string, PlayerRecord>();
+    for (const p of Object.values(this.memorySnapshot.players)) {
+      byPlayerId.set(p.playerId, { ...p });
+    }
+    for (const acc of Object.values(this.memorySnapshot.accounts)) {
+      const existing = byPlayerId.get(acc.playerId);
+      if (existing) {
+        existing.username = acc.username;
+        existing.accountId = acc.accountId;
+      } else {
+        byPlayerId.set(acc.playerId, this.accountToPlayerRecord(acc));
+      }
+    }
+
+    const all = Array.from(byPlayerId.values());
     const filtered = q
       ? all.filter(
           (p) =>
             p.playerId.toLowerCase().includes(q) ||
-            p.nickname.toLowerCase().includes(q)
+            p.nickname.toLowerCase().includes(q) ||
+            (p.username && p.username.toLowerCase().includes(q)) ||
+            (p.accountId && p.accountId.toLowerCase().includes(q))
         )
       : all;
     return filtered
@@ -441,7 +753,7 @@ export class PersistenceStore {
   }
 
   async adminUpdatePlayer(
-    playerId: string,
+    target: string,
     patch: {
       addDust?: unknown;
       setDust?: unknown;
@@ -449,19 +761,34 @@ export class PersistenceStore {
       highestUnlockedLevel?: unknown;
     }
   ): Promise<PlayerRecord | null> {
-    const cleanId = sanitizePlayerId(playerId);
-    if (!cleanId) return null;
+    const rawTarget = String(target || '').trim();
+    const cleanId = sanitizePlayerId(rawTarget);
 
     return this.withWriteLock(async () => {
-      const existing = await this.getPlayer(cleanId);
+      let linkedAcc: AccountRecord | null = null;
+      if (cleanId) {
+        linkedAcc = await this.getAccountByPlayerId(cleanId);
+      } else {
+        linkedAcc =
+          (await this.getAccountById(rawTarget)) ||
+          (await this.getAccountByUsername(rawTarget.replace(/^@/, '')));
+      }
+
+      const resolvedPlayerId = cleanId || linkedAcc?.playerId || null;
+      if (!resolvedPlayerId) return null;
+
+      let existing = await this.getPlayer(resolvedPlayerId);
+      if (!existing && linkedAcc) {
+        existing = this.accountToPlayerRecord(linkedAcc);
+      }
       if (!existing) return null;
 
       const next: PlayerRecord = { ...existing };
 
       if (patch.setDust !== undefined && patch.setDust !== null && patch.setDust !== '') {
-        const target = clampInt(patch.setDust, 0, 99999999, existing.prismDust);
-        next.prismDust = target;
-        next.forcedDust = target;
+        const targetDust = clampInt(patch.setDust, 0, 99999999, existing.prismDust);
+        next.prismDust = targetDust;
+        next.forcedDust = targetDust;
         next.pendingDustDelta = 0;
       } else if (patch.addDust !== undefined && patch.addDust !== null && patch.addDust !== '') {
         const delta = clampInt(patch.addDust, -999999, 999999, 0);
@@ -491,6 +818,27 @@ export class PersistenceStore {
       }
 
       await this.upsertPlayerRecord(next);
+
+      if (linkedAcc) {
+        const nextAcc: AccountRecord = {
+          ...linkedAcc,
+          pendingDustDelta: next.pendingDustDelta,
+          forcedDust: next.forcedDust,
+          unlockAllOverride: next.unlockAllOverride,
+          games: {
+            prismaSlice: {
+              ...linkedAcc.games.prismaSlice,
+              prismDust: next.prismDust,
+              highestUnlockedLevel: next.highestUnlockedLevel,
+              unlockAllOverride: next.unlockAllOverride,
+            },
+          },
+        };
+        await this.upsertAccountRecord(nextAcc);
+        next.username = nextAcc.username;
+        next.accountId = nextAcc.accountId;
+      }
+
       return next;
     });
   }
@@ -536,6 +884,7 @@ export class PersistenceStore {
     exportedAt: string;
     liveConfig: LiveConfig;
     players: PlayerRecord[];
+    accounts: AccountRecord[];
   }> {
     const liveConfig = await this.getLiveConfig();
     const players = await this.listPlayers('');
@@ -545,9 +894,9 @@ export class PersistenceStore {
         exportedAt: new Date().toISOString(),
         liveConfig,
         players: Object.values(this.memorySnapshot.players),
+        accounts: Object.values(this.memorySnapshot.accounts),
       };
     }
-    // In Postgres, fetch full players table up to 10,000 rows for full backup
     if (this.pool) {
       const res = await this.pool.query('SELECT * FROM prisma_players ORDER BY last_seen_at DESC LIMIT 10000');
       const all = res.rows
@@ -566,11 +915,16 @@ export class PersistenceStore {
           })
         )
         .filter((x): x is PlayerRecord => x !== null);
+      const accRes = await this.pool.query('SELECT * FROM prisma_accounts ORDER BY last_seen_at DESC LIMIT 10000');
+      const allAcc = accRes.rows
+        .map((row) => this.rowToAccount(row))
+        .filter((x): x is AccountRecord => x !== null);
       return {
         signature: 'TURGUT_PRISMA_LIVEOPS_BACKUP_V1',
         exportedAt: new Date().toISOString(),
         liveConfig,
         players: all,
+        accounts: allAcc,
       };
     }
     return {
@@ -578,6 +932,7 @@ export class PersistenceStore {
       exportedAt: new Date().toISOString(),
       liveConfig,
       players,
+      accounts: [],
     };
   }
 
@@ -599,10 +954,21 @@ export class PersistenceStore {
       }
     }
 
+    const restoredAccounts: AccountRecord[] = [];
+    if (Array.isArray(obj.accounts)) {
+      for (const a of obj.accounts.slice(0, 10000)) {
+        const acc = sanitizeAccountRecord(a);
+        if (acc) restoredAccounts.push(acc);
+      }
+    }
+
     return this.withWriteLock(async () => {
       await this.saveLiveConfig(nextConfig);
       for (const rec of restoredList) {
         await this.upsertPlayerRecord(rec);
+      }
+      for (const acc of restoredAccounts) {
+        await this.upsertAccountRecord(acc);
       }
       return { liveConfig: nextConfig, restoredPlayers: restoredList.length };
     });

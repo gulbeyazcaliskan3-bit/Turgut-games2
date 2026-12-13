@@ -17,6 +17,7 @@ import {
 } from './config.js';
 
 export const LIVE_CONFIG_CACHE_KEY = 'TURGUT_PRISMA_LIVE_CONFIG_V1';
+export const PLAYER_SESSION_KEY = 'TURGUT_PRISMA_SESSION_V1';
 
 export function buildDefaultClientLiveConfig() {
   return {
@@ -82,10 +83,39 @@ export class LiveClient {
     this.storage =
       storage || (typeof window !== 'undefined' && window.localStorage ? window.localStorage : null);
     this.liveConfig = this._loadCachedConfig();
+    this._playerToken = this._loadSessionToken();
     // Strictly kept in JS memory (never written to localStorage/sessionStorage)
     this._adminToken = null;
     this.serverStatus = null;
     this.onConfigChanged = null;
+  }
+
+  _loadSessionToken() {
+    if (!this.storage) return null;
+    try {
+      const t = this.storage.getItem(PLAYER_SESSION_KEY);
+      return t && typeof t === 'string' ? t : null;
+    } catch {
+      return null;
+    }
+  }
+
+  setSessionToken(token) {
+    this._playerToken = token || null;
+    if (!this.storage) return;
+    try {
+      if (this._playerToken) {
+        this.storage.setItem(PLAYER_SESSION_KEY, this._playerToken);
+      } else {
+        this.storage.removeItem(PLAYER_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  hasSessionToken() {
+    return Boolean(this._playerToken);
   }
 
   _loadCachedConfig() {
@@ -218,8 +248,145 @@ export class LiveClient {
     }
   }
 
+  async checkUsername(username) {
+    try {
+      const res = await fetch(`/api/auth/check-username?username=${encodeURIComponent(username)}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) return { valid: false, available: false };
+      return await res.json();
+    } catch {
+      return { valid: true, available: true, offline: true };
+    }
+  }
+
+  async registerAccount(username, password, saveManager = null) {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username,
+        password,
+        seedSave: saveManager ? { settings: saveManager.data.settings } : undefined,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Hesap oluşturulamadı.');
+    }
+    if (data.token) {
+      this.setSessionToken(data.token);
+    }
+    if (saveManager && data.account) {
+      saveManager.applyFullAccountSave(data.account);
+    }
+    return data;
+  }
+
+  async loginAccount(username, password, saveManager = null) {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Giriş yapılamadı.');
+    }
+    if (data.token) {
+      this.setSessionToken(data.token);
+    }
+    if (saveManager && data.account) {
+      saveManager.applyFullAccountSave(data.account);
+    }
+    return data;
+  }
+
+  async restoreSession(saveManager = null) {
+    const headers = {};
+    if (this._playerToken) {
+      headers.Authorization = `Bearer ${this._playerToken}`;
+    }
+    try {
+      const res = await fetch('/api/auth/session', {
+        cache: 'no-store',
+        headers,
+      });
+      if (!res.ok) {
+        return {
+          authenticated: Boolean(this._playerToken && saveManager?.data?.account?.username),
+          offline: true,
+          account: null,
+        };
+      }
+      const data = await res.json();
+      if (!data.authenticated || !data.account) {
+        this.setSessionToken(null);
+        return { authenticated: false, offline: false, account: null };
+      }
+      if (data.token && !this._playerToken) {
+        this.setSessionToken(data.token);
+      }
+      if (saveManager && data.account) {
+        saveManager.applyFullAccountSave(data.account);
+      }
+      return { authenticated: true, offline: false, account: data.account };
+    } catch {
+      // Offline fallback if session token + local account cache already exist
+      return {
+        authenticated: Boolean(this._playerToken && saveManager?.data?.account?.username),
+        offline: true,
+        account: null,
+      };
+    }
+  }
+
+  async syncAccount(saveManager) {
+    if (!saveManager || !this._playerToken) return null;
+    try {
+      const res = await fetch('/api/auth/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${this._playerToken}`,
+        },
+        body: JSON.stringify({ prismaSlice: saveManager.exportSyncableSlice() }),
+      });
+      if (res.status === 401) {
+        this.setSessionToken(null);
+        return null;
+      }
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data?.account) {
+        saveManager.applyFullAccountSave(data.account, data.grant);
+      }
+      return data;
+    } catch {
+      return null;
+    }
+  }
+
+  async logoutAccount(saveManager = null) {
+    try {
+      if (saveManager && this._playerToken) {
+        await this.syncAccount(saveManager);
+      }
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Ignore offline logout network error
+    }
+    this.setSessionToken(null);
+    if (saveManager) {
+      saveManager.resetForLogout();
+    }
+  }
+
   async syncPlayer(saveManager) {
     if (!saveManager) return null;
+    if (this._playerToken) {
+      return this.syncAccount(saveManager);
+    }
     const d = saveManager.data;
     try {
       const res = await fetch('/api/player/sync', {

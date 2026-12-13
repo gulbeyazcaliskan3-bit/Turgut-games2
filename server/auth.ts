@@ -9,6 +9,18 @@ import type { NextFunction, Request, Response } from 'express';
 
 const EPHEMERAL_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const PLAYER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const PLAYER_SESSION_COOKIE = 'prisma_player_session';
+
+export interface PlayerTokenPayload {
+  accountId: string;
+  username: string;
+  exp: number;
+}
+
+export interface AuthenticatedPlayerRequest extends Request {
+  playerAuth?: PlayerTokenPayload;
+}
 
 // Simple brute-force protection for admin passcode attempts
 const LOGIN_WINDOW_MS = 5 * 60 * 1000;
@@ -123,5 +135,96 @@ export function requireAdminAuth(req: Request, res: Response, next: NextFunction
     res.status(401).json({ error: 'Yetkisiz erişim. Lütfen yönetici şifresiyle giriş yapın.' });
     return;
   }
+  next();
+}
+
+export function issuePlayerToken(accountId: string, username: string, ttlMs = PLAYER_TOKEN_TTL_MS): string {
+  const payload = {
+    role: 'player',
+    sub: accountId,
+    username,
+    iat: Date.now(),
+    exp: Date.now() + ttlMs,
+    nonce: crypto.randomBytes(8).toString('hex'),
+  };
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(body)
+    .digest('base64url');
+  return `${body}.${sig}`;
+}
+
+export function verifyPlayerToken(token: string): PlayerTokenPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  if (!body || !sig) return null;
+
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getSigningSecret())
+      .update(body)
+      .digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length) return null;
+    if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as {
+      role?: string;
+      sub?: string;
+      username?: string;
+      exp?: number;
+    };
+    if (payload.role !== 'player' || !payload.sub || !payload.username) return null;
+    if (typeof payload.exp !== 'number' || Date.now() > payload.exp) return null;
+    return {
+      accountId: payload.sub,
+      username: payload.username,
+      exp: payload.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseCookieHeader(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header || typeof header !== 'string') return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (!key) continue;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+export function extractPlayerToken(req: Request): string | null {
+  const authHeader = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (match && match[1]) {
+    return match[1].trim();
+  }
+  const cookies = parseCookieHeader(req.headers.cookie);
+  return cookies[PLAYER_SESSION_COOKIE] || null;
+}
+
+export function requirePlayerAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = extractPlayerToken(req);
+  const verified = token ? verifyPlayerToken(token) : null;
+  if (!verified) {
+    res.status(401).json({ error: 'Oturum geçersiz veya süresi dolmuş. Lütfen tekrar giriş yapın.' });
+    return;
+  }
+  (req as AuthenticatedPlayerRequest).playerAuth = verified;
   next();
 }

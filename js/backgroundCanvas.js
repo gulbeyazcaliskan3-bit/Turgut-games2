@@ -82,20 +82,33 @@ export class BackgroundCanvas {
 
     const grad = octx.createRadialGradient(
       this.width * 0.5,
-      this.height * 0.4,
+      this.height * 0.38,
       40,
       this.width * 0.5,
       this.height * 0.5,
-      Math.max(this.width, this.height) * 0.78
+      Math.max(this.width, this.height) * 0.8
     );
-    grad.addColorStop(0, '#182640');
-    grad.addColorStop(0.55, '#0F172A');
-    grad.addColorStop(1, '#080D18');
+    grad.addColorStop(0, '#1D2F52');
+    grad.addColorStop(0.52, '#101A30');
+    grad.addColorStop(1, '#070B16');
     octx.fillStyle = grad;
     octx.fillRect(0, 0, this.width, this.height);
 
+    // Dual soft ambient aurora washes
+    const aur1 = octx.createRadialGradient(this.width * 0.22, this.height * 0.25, 10, this.width * 0.22, this.height * 0.25, this.width * 0.42);
+    aur1.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
+    aur1.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    octx.fillStyle = aur1;
+    octx.fillRect(0, 0, this.width, this.height);
+
+    const aur2 = octx.createRadialGradient(this.width * 0.78, this.height * 0.75, 10, this.width * 0.78, this.height * 0.75, this.width * 0.44);
+    aur2.addColorStop(0, 'rgba(245, 158, 11, 0.09)');
+    aur2.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    octx.fillStyle = aur2;
+    octx.fillRect(0, 0, this.width, this.height);
+
     // Subtle architectural grid
-    octx.strokeStyle = 'rgba(148, 163, 184, 0.04)';
+    octx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
     octx.lineWidth = 1;
     octx.beginPath();
     for (let x = 0; x <= this.width; x += 64) {
@@ -268,34 +281,57 @@ export class BackgroundCanvas {
     }
     ctx.globalAlpha = 1;
 
-    // Multi-faceted refracting background crystal polygons
+    // 2.5D beveled glossy background crystal polygons
     for (const s of this.shards) {
       const verts = s.vertices;
       if (!verts || verts.length < 3) continue;
       const col = s.bgColor;
 
       ctx.save();
-      ctx.globalAlpha = 0.45;
+      ctx.globalAlpha = 0.52;
+
+      // 2.5D underside shadow lip
+      ctx.beginPath();
+      ctx.moveTo(verts[0].x, verts[0].y + 4);
+      for (let i = 1; i < verts.length; i++) {
+        ctx.lineTo(verts[i].x, verts[i].y + 4);
+      }
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+      ctx.fill();
+
+      // Glossy jewel body
       ctx.beginPath();
       ctx.moveTo(verts[0].x, verts[0].y);
       for (let i = 1; i < verts.length; i++) {
         ctx.lineTo(verts[i].x, verts[i].y);
       }
       ctx.closePath();
-      ctx.fillStyle = col.fill;
+      const sGrad = ctx.createRadialGradient(
+        s.position.x - 10,
+        s.position.y - 12,
+        2,
+        s.position.x,
+        s.position.y,
+        44
+      );
+      sGrad.addColorStop(0, col.particle);
+      sGrad.addColorStop(0.45, col.glow);
+      sGrad.addColorStop(1, col.fill);
+      ctx.fillStyle = sGrad;
       ctx.fill();
 
       ctx.strokeStyle = col.stroke;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Internal facet wedges + specular ribs
+      // Internal facet wedges + glossy specular pill
       ctx.save();
       ctx.clip();
       for (let i = 0; i < verts.length; i++) {
         const v1 = verts[i];
         const v2 = verts[(i + 1) % verts.length];
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.16)';
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.16)';
         ctx.beginPath();
         ctx.moveTo(s.position.x, s.position.y);
         ctx.lineTo(v1.x, v1.y);
@@ -303,15 +339,10 @@ export class BackgroundCanvas {
         ctx.closePath();
         ctx.fill();
       }
-      ctx.globalAlpha = 0.22;
-      ctx.strokeStyle = '#F8FAFC';
-      ctx.lineWidth = 1;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
       ctx.beginPath();
-      for (let i = 0; i < verts.length; i++) {
-        ctx.moveTo(s.position.x, s.position.y);
-        ctx.lineTo(verts[i].x, verts[i].y);
-      }
-      ctx.stroke();
+      ctx.ellipse(s.position.x - 8, s.position.y - 10, 9, 4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
       ctx.restore();

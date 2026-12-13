@@ -431,5 +431,16 @@ test('AdManager: cooldown tracking, native bridge detection, and rewarded callba
   const startDust = sm.data.prismDust;
   assert.equal(sm.addDust(5), startDust + 5);
   assert.equal(sm.addDust(-10000), 0);
+
+  // Dismissing an active ad invokes pending onFailure('cancelled') and resets isShowing
+  let cancelReason: unknown = null;
+  adManager.isShowing = true;
+  adManager._pendingFailure = (reason: unknown) => {
+    cancelReason = reason;
+  };
+  adManager._dismissAdModal(false);
+  assert.equal(adManager.isShowing, false);
+  assert.equal(cancelReason, 'cancelled');
 });
+
 

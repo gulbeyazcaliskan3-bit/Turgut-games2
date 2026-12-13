@@ -26,6 +26,18 @@ export function createApiApp(store: PersistenceStore) {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (
+      err instanceof SyntaxError &&
+      'status' in err &&
+      (err as { status?: number }).status === 400 &&
+      'body' in err
+    ) {
+      res.status(400).json({ error: 'Geçersiz JSON veri formatı.' });
+      return;
+    }
+    next(err);
+  });
 
   // Public health check for Render & monitoring
   app.get('/api/health', (_req, res) => {
@@ -330,12 +342,28 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT) || 3000;
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = app.listen(port, '0.0.0.0', () => {
     const status = store.getStatusInfo();
     console.log(
       `[PRISMA SLICE] Server running on port ${port} (${isProd ? 'production' : 'dev'}, store=${status.persistenceMode})`
     );
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[PRISMA SLICE] Received ${signal}, shutting down gracefully...`);
+    const forceTimer = setTimeout(() => process.exit(0), 5000);
+    forceTimer.unref();
+    httpServer.close(async () => {
+      await store.close();
+      clearTimeout(forceTimer);
+      process.exit(0);
+    });
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 const isEntryPoint =

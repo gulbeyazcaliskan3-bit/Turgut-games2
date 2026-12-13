@@ -74,6 +74,7 @@ export class PhysicsEngine {
     this.pendingTeleports = [];
     this.pendingIceUnlocks = [];
     this.settleTimerMs = 0;
+    this.outOfBladesElapsedMs = 0;
     this.outcomeTriggered = false;
 
     this._bindEvents();
@@ -173,6 +174,7 @@ export class PhysicsEngine {
     const pts = (120 + areaBonus + (isResonance ? 90 : 0)) * this.combo;
     this.score += pts;
     this.crystalsCleared += 2;
+    this.outOfBladesElapsedMs = 0;
 
     this._damageIceInRadius(mx, my, isResonance ? 190 : 125);
     if (isResonance) {
@@ -276,7 +278,8 @@ export class PhysicsEngine {
         crystal.prisma.bumperCooldownUntil = this.simTimeMs + 160;
         let dirX;
         if (typeof other.prisma.aimX === 'number') {
-          dirX = Math.sign(other.prisma.aimX - other.position.x) || 1;
+          const deltaAim = other.prisma.aimX - other.position.x;
+          dirX = Math.abs(deltaAim) < 1 ? 0 : Math.sign(deltaAim);
         } else {
           const dx = crystal.position.x - other.position.x;
           dirX = Math.abs(dx) < 6 ? (Math.random() > 0.5 ? 1 : -1) : Math.sign(dx);
@@ -340,6 +343,7 @@ export class PhysicsEngine {
     }
     block.prisma.lastHitMs = this.simTimeMs;
     block.prisma.hp -= 1;
+    this.outOfBladesElapsedMs = 0;
 
     if (block.prisma.hp <= 0) {
       block.prisma.destroyed = true;
@@ -393,6 +397,7 @@ export class PhysicsEngine {
     this.pendingTeleports = [];
     this.pendingIceUnlocks = [];
     this.settleTimerMs = 0;
+    this.outOfBladesElapsedMs = 0;
     this.outcomeTriggered = false;
 
     this.bladesLeft = level.blades;
@@ -858,6 +863,7 @@ export class PhysicsEngine {
       this.bladesLeft = Math.max(0, this.bladesLeft - 1);
       this.usedBlades += 1;
       this.settleTimerMs = 0;
+      this.outOfBladesElapsedMs = 0;
 
       // Evaluate Air-Slice, Multi-Cleave & Resonance bonuses
       const bonus = evaluateSliceBonuses({
@@ -926,6 +932,7 @@ export class PhysicsEngine {
       Body.setAngularVelocity(c, (Math.random() - 0.5) * 0.22);
     }
     this.settleTimerMs = 0;
+    this.outOfBladesElapsedMs = 0;
     return affected;
   }
 
@@ -968,6 +975,7 @@ export class PhysicsEngine {
     targetCrystal.prisma.color = bestColor;
     targetCrystal.prisma.splitGraceUntil = 0;
     this.settleTimerMs = 0;
+    this.outOfBladesElapsedMs = 0;
     if (this.callbacks.onChromaShift) {
       this.callbacks.onChromaShift(targetCrystal);
     }
@@ -978,6 +986,7 @@ export class PhysicsEngine {
     this.bladesLeft += amount;
     this.outcomeTriggered = false;
     this.settleTimerMs = 0;
+    this.outOfBladesElapsedMs = 0;
   }
 
   /**
@@ -993,8 +1002,9 @@ export class PhysicsEngine {
     return count;
   }
 
-  step(fixedMs = 1000 / 60) {
-    if (this.outcomeTriggered) return;
+  step(fixedMs = 1000 / 60, options = {}) {
+    const visualGlide = Boolean(options?.visualGlide);
+    if (this.outcomeTriggered && !visualGlide) return;
 
     this.simTimeMs += fixedMs;
     Engine.update(this.engine, fixedMs);
@@ -1095,11 +1105,12 @@ export class PhysicsEngine {
       }
     }
 
-    // 5. Bounds safety check for crystals
+    // 5. Bounds safety check for crystals (bottom, ceiling, and side walls)
     for (const c of this.crystals) {
       if (c.isStatic) continue;
       if (
         c.position.y > ARENA_HEIGHT + 30 ||
+        c.position.y < CHAMBER_BOUNDS.ceilingY - 30 ||
         c.position.x < CHAMBER_BOUNDS.innerLeft - 45 ||
         c.position.x > CHAMBER_BOUNDS.innerRight + 45
       ) {
@@ -1107,6 +1118,8 @@ export class PhysicsEngine {
         Body.setVelocity(c, { x: 0, y: 1 });
       }
     }
+
+    if (visualGlide) return;
 
     // 6. Expire combo if window elapsed
     if (this.combo > 1 && this.simTimeMs > this.comboExpiresAt) {
@@ -1139,8 +1152,9 @@ export class PhysicsEngine {
       return;
     }
 
-    // 8. Evaluate Out-of-Blades settled state
+    // 8. Evaluate Out-of-Blades settled state (plus anti-softlock loop cap)
     if (this.bladesLeft <= 0) {
+      this.outOfBladesElapsedMs += fixedMs;
       let maxSpeed = 0;
       let anyDynamic = false;
       for (const c of this.crystals) {
@@ -1160,18 +1174,21 @@ export class PhysicsEngine {
       const settledThresholdMs = anyDynamic ? 1500 : 550;
       if (maxSpeed < 0.25) {
         this.settleTimerMs += fixedMs;
-        if (this.settleTimerMs >= settledThresholdMs) {
-          this.outcomeTriggered = true;
-          if (this.callbacks.onDefeat) {
-            this.callbacks.onDefeat({
-              score: this.score,
-              remainingCrystals: remainingTotal,
-            });
-          }
-        }
       } else {
         this.settleTimerMs = 0;
       }
+
+      if (this.settleTimerMs >= settledThresholdMs || this.outOfBladesElapsedMs >= 12000) {
+        this.outcomeTriggered = true;
+        if (this.callbacks.onDefeat) {
+          this.callbacks.onDefeat({
+            score: this.score,
+            remainingCrystals: remainingTotal,
+          });
+        }
+      }
+    } else {
+      this.outOfBladesElapsedMs = 0;
     }
   }
 

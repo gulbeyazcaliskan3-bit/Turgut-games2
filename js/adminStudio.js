@@ -1208,8 +1208,27 @@ export class AdminStudio {
       }
     };
 
+    const cancelDrag = (e) => {
+      if (e?.pointerId !== undefined) {
+        try {
+          if (canvas.hasPointerCapture?.(e.pointerId)) {
+            canvas.releasePointerCapture(e.pointerId);
+          }
+        } catch {}
+      }
+      this.testDrag.active = false;
+      this.testDrag.pointerId = null;
+      this.testDrag.ribbon = [];
+      if (this.dragInfo) {
+        this.dragInfo = null;
+        this._renderEditorSidebar();
+      }
+    };
+
     canvas.addEventListener('pointerup', endPointer);
-    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('pointercancel', cancelDrag);
+    canvas.addEventListener('lostpointercapture', cancelDrag);
+    window.addEventListener('blur', () => cancelDrag());
   }
 
   _drawEditorCanvas() {
@@ -1706,8 +1725,10 @@ export class AdminStudio {
     this.testVfx.clear();
     this.testRenderer = new Renderer(canvas, this.testParticles, this.testVfx);
     const applyTestViewport = () => {
-      canvas.width = ARENA_WIDTH;
-      canvas.height = ARENA_HEIGHT;
+      if (canvas.width !== ARENA_WIDTH || canvas.height !== ARENA_HEIGHT) {
+        canvas.width = ARENA_WIDTH;
+        canvas.height = ARENA_HEIGHT;
+      }
       this.testRenderer.dpr = 1;
       this.testRenderer.viewWidth = ARENA_WIDTH;
       this.testRenderer.viewHeight = ARENA_HEIGHT;
@@ -1772,6 +1793,11 @@ export class AdminStudio {
       cancelAnimationFrame(this.testRafId);
       this.testRafId = null;
     }
+    this.testDrag.active = false;
+    this.testDrag.pointerId = null;
+    this.testDrag.ribbon = [];
+    this.testRenderer?.clear?.();
+    this.testRenderer = null;
     this.testPhysics = null;
     const testBtn = document.getElementById('btn-editor-test');
     const statusPill = document.getElementById('admin-editor-test-hud');

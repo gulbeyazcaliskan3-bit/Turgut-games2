@@ -266,6 +266,16 @@ test('Express Live-Ops API: auth, speed/prices, custom level, player grants, bac
     assert.equal(putLevel.level.id, 31);
     assert.equal(putLevel.config.customLevels.length, 1);
 
+    // Malformed JSON returns clean HTTP 400 JSON response
+    const badJsonRes = await fetch(`${base}/api/player/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"playerId":',
+    });
+    assert.equal(badJsonRes.status, 400);
+    const badJsonBody = await badJsonRes.json();
+    assert.equal(typeof badJsonBody.error, 'string');
+
     // Sync player, then grant +500 Dust & unlockAllOverride from admin
     await fetch(`${base}/api/player/sync`, {
       method: 'POST',

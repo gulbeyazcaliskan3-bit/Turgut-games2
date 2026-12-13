@@ -1580,6 +1580,97 @@ button {
   gap: 10px;
 }
 
+.workshop-ad-banner {
+  margin-bottom: 6px;
+  text-align: center;
+}
+
+.btn-ad-watch {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 12px 16px;
+  font-size: 0.92rem;
+}
+
+.btn-ad-revive {
+  background: linear-gradient(135deg, #059669, #10B981);
+  border-color: #34D399;
+  color: #F8FAFC;
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+  white-space: normal;
+  line-height: 1.25;
+  padding: 12px 16px;
+  font-size: 0.92rem;
+}
+
+.btn-ad-watch:disabled,
+.btn-ad-revive:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.modal-card--ad {
+  max-width: 440px;
+  text-align: center;
+}
+
+.ad-kicker {
+  color: #10B981;
+  letter-spacing: 0.15em;
+  font-size: 0.76rem;
+}
+
+.ad-title {
+  margin-top: 2px;
+}
+
+.ad-stage-box {
+  width: 100%;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 24px 16px;
+  margin: 4px 0;
+  position: relative;
+}
+
+.ad-countdown {
+  font-size: 2.6rem;
+  font-weight: 800;
+  font-family: var(--font-display);
+  color: #F59E0B;
+  margin-bottom: 6px;
+}
+
+.ad-status-text {
+  font-size: 0.88rem;
+  color: #94A3B8;
+}
+
+.ad-progress-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  margin-top: 14px;
+  overflow: hidden;
+}
+
+.ad-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #F59E0B, #10B981);
+  transition: width 100ms linear;
+}
+
 .toast-container {
   position: fixed;
   top: 20px;

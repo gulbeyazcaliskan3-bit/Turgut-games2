@@ -75,6 +75,9 @@ export class PersistenceStore {
           idleTimeoutMillis: 30000,
           connectionTimeoutMillis: 8000,
         });
+        this.pool.on('error', (poolErr) => {
+          console.error('[PrismaStore] PostgreSQL pool idle error (recovering):', poolErr?.message || poolErr);
+        });
         await this.ensurePostgresSchema();
         this.mode = 'postgres';
         return;
@@ -601,5 +604,13 @@ export class PersistenceStore {
       }
       return { liveConfig: nextConfig, restoredPlayers: restoredList.length };
     });
+  }
+
+  async close(): Promise<void> {
+    if (this.pool) {
+      const p = this.pool;
+      this.pool = null;
+      await p.end().catch(() => {});
+    }
   }
 }

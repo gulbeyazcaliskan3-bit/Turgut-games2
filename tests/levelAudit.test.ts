@@ -363,3 +363,70 @@ test('Single-Slice Mastery awards +300 bonus when cleared in 1 blade', () => {
   assert.equal(result.summary.oneSliceBonus, 300);
 });
 
+test('PhysicsEngine stability: visualGlide moves crystals after victory, softlock cap stops endless bumper loop, ceiling escapes rescue, and centered bumper aims straight', () => {
+  // 1. visualGlide continues advancing bodies after outcomeTriggered = true
+  let won = false;
+  const glideSim = new PhysicsEngine({ onVictory: () => { won = true; } });
+  glideSim.loadLevel({
+    id: 101,
+    blades: 2,
+    starScores: [100, 200, 300],
+    basin: 'flat',
+    crystals: [
+      { color: 'cyan', pinned: false, points: makeRegularPolygon(450, 150, 28, 6, 0) },
+    ],
+    blocks: [],
+  });
+  glideSim.outcomeTriggered = true;
+  const startY = glideSim.crystals[0].position.y;
+  for (let i = 0; i < 10; i++) glideSim.step(1000 / 60, { visualGlide: true });
+  assert.ok(glideSim.crystals[0].position.y > startY, 'visualGlide must keep crystals gliding post-outcome');
+  assert.equal(won, false, 'visualGlide must not evaluate victory/defeat again');
+
+  // 2. Anti-softlock cap ends perpetual bouncing when 0 blades remain
+  let defeated = false;
+  const softlockSim = new PhysicsEngine({ onDefeat: () => { defeated = true; } });
+  softlockSim.loadLevel({
+    id: 102,
+    blades: 0,
+    starScores: [100, 200, 300],
+    basin: 'flat',
+    crystals: [
+      { color: 'ruby', pinned: false, points: makeRegularPolygon(450, 320, 24, 6, 0) },
+    ],
+    blocks: [
+      { type: 'bumper', x: 450, y: 420, r: 34, power: 16, aimX: 450 },
+    ],
+  });
+  for (let i = 0; i < 800 && !defeated; i++) {
+    softlockSim.step(1000 / 60);
+  }
+  assert.equal(defeated, true, 'Out-of-blades softlock timer must trigger defeat on perpetual bounce');
+
+  // 3. Ceiling escape rescue & centered bumper aimX === bumper.x produces vx = 0 bounce
+  const rescueSim = new PhysicsEngine();
+  rescueSim.loadLevel({
+    id: 103,
+    blades: 2,
+    starScores: [100, 200, 300],
+    basin: 'flat',
+    crystals: [
+      { color: 'amber', pinned: false, points: makeRegularPolygon(450, 220, 24, 6, 0) },
+    ],
+    blocks: [
+      { type: 'bumper', x: 450, y: 260, r: 28, power: 14, aimX: 450 },
+    ],
+  });
+  const crystal = rescueSim.crystals[0];
+  const bumper = rescueSim.blocks[0];
+  rescueSim._handleCollision(crystal, bumper, false);
+  assert.equal(crystal.velocity.x, 0, 'Centered aimX must not bias crystal horizontally');
+  assert.equal(crystal.velocity.y, -14);
+
+  // Move above ceiling bounds and step -> should rescue back inside chamber
+  crystal.position.y = -120;
+  rescueSim.step(1000 / 60);
+  assert.ok(crystal.position.y >= 100 && crystal.position.y <= 200, 'Ceiling escape must rescue crystal into chamber');
+});
+
+

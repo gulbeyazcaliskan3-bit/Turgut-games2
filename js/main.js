@@ -327,8 +327,8 @@ class PrismaSliceApp {
               this._startGameLoop();
             }
             this._showAchievementToast({
-              kicker: 'REKLAM ÖDÜLÜ',
-              title: '+1 Ekstra Kesim Hakkı Kazandınız!'
+              kicker: t('ad_reward_kicker'),
+              title: t('ad_revive_toast'),
             });
           }
         });
@@ -350,8 +350,8 @@ class PrismaSliceApp {
             this._renderWorkshopScreen();
             this._refreshTitleSummary();
             this._showAchievementToast({
-              kicker: 'REKLAM ÖDÜLÜ',
-              title: `+${adReward} Kristal Tozu (Dust) Hesabınıza Eklendi!`
+              kicker: t('ad_reward_kicker'),
+              title: t('ad_dust_toast').replace('{amount}', String(adReward)),
             });
           }
         });
@@ -607,6 +607,33 @@ class PrismaSliceApp {
     }
     const modalBackdrop = document.getElementById('modal-backdrop');
     if (modalBackdrop && !modalBackdrop.classList.contains('hidden')) {
+      const isVisible = (id) => {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.classList.contains('hidden'));
+      };
+      if (e.key === 'Escape') {
+        if (isVisible('modal-pause')) {
+          e.preventDefault();
+          this.togglePause(false);
+        } else if (isVisible('modal-confirm')) {
+          e.preventDefault();
+          this._hideAllModals();
+          this.confirmCallback = null;
+        } else if (
+          isVisible('modal-privacy') ||
+          isVisible('modal-ios-install') ||
+          isVisible('modal-admin-gate')
+        ) {
+          e.preventDefault();
+          this._hideAllModals();
+        } else if (isVisible('modal-ad-rewarded') && isVisible('btn-ad-modal-close')) {
+          e.preventDefault();
+          this.adManager._dismissAdModal(false);
+        }
+      } else if ((e.key === 'p' || e.key === 'P') && isVisible('modal-pause')) {
+        e.preventDefault();
+        this.togglePause(false);
+      }
       return;
     }
 
@@ -859,7 +886,7 @@ class PrismaSliceApp {
         this.accumulator += simDt * 1000;
         let steps = 0;
         while (this.accumulator >= FIXED_STEP_MS && steps < 2) {
-          this.physics.step(FIXED_STEP_MS);
+          this.physics.step(FIXED_STEP_MS, { visualGlide: true });
           this.accumulator -= FIXED_STEP_MS;
           steps++;
         }
@@ -1286,6 +1313,11 @@ class PrismaSliceApp {
       extraBtn.classList.add('hidden');
     }
 
+    const defeatAdLabel = document.getElementById('btn-defeat-ad-revive-label');
+    if (defeatAdLabel) {
+      defeatAdLabel.textContent = t('ad_revive_btn');
+    }
+
     this._showModal('modal-defeat');
   }
 
@@ -1558,8 +1590,23 @@ class PrismaSliceApp {
       : ['crystal'];
     const equippedTheme = save.workshop.equippedBlockTheme || 'crystal';
 
+    const makeWorkshopInfo = (name, desc) => {
+      const wrap = document.createElement('div');
+      const nameEl = document.createElement('div');
+      nameEl.className = 'workshop-item-name';
+      nameEl.textContent = name;
+      const descEl = document.createElement('p');
+      descEl.className = 'workshop-item-desc';
+      descEl.textContent = desc;
+      wrap.append(nameEl, descEl);
+      return wrap;
+    };
+
     const themeSec = document.createElement('div');
-    themeSec.innerHTML = `<h3 class="workshop-section-title">${t('workshop_block_themes')}</h3>`;
+    const themeHeading = document.createElement('h3');
+    themeHeading.className = 'workshop-section-title';
+    themeHeading.textContent = t('workshop_block_themes');
+    themeSec.appendChild(themeHeading);
     const themeGrid = document.createElement('div');
     themeGrid.className = 'workshop-grid workshop-grid--themes';
 
@@ -1570,13 +1617,13 @@ class PrismaSliceApp {
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
       card.dataset.themeId = item.id;
-      card.innerHTML = `
-        ${this._renderBlockThemePreview(item.id)}
-        <div>
-          <div class="workshop-item-name">${lang === 'en' ? item.nameEn : item.nameTr}</div>
-          <p class="workshop-item-desc">${lang === 'en' ? item.descEn : item.descTr}</p>
-        </div>
-      `;
+      card.innerHTML = this._renderBlockThemePreview(item.id);
+      card.appendChild(
+        makeWorkshopInfo(
+          lang === 'en' ? item.nameEn : item.nameTr,
+          lang === 'en' ? item.descEn : item.descTr
+        )
+      );
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = equipped ? 'btn-metal' : 'btn-primary-gold';
@@ -1628,7 +1675,10 @@ class PrismaSliceApp {
 
     // 1. Trails
     const trailsSec = document.createElement('div');
-    trailsSec.innerHTML = `<h3 class="workshop-section-title">${t('workshop_trails')}</h3>`;
+    const trailsHeading = document.createElement('h3');
+    trailsHeading.className = 'workshop-section-title';
+    trailsHeading.textContent = t('workshop_trails');
+    trailsSec.appendChild(trailsHeading);
     const trailsGrid = document.createElement('div');
     trailsGrid.className = 'workshop-grid';
 
@@ -1638,13 +1688,16 @@ class PrismaSliceApp {
       const equipped = save.workshop.equippedTrail === item.id;
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
-      card.innerHTML = `
-        <div class="workshop-swatch" style="background: ${item.swatch};"></div>
-        <div>
-          <div class="workshop-item-name">${lang === 'en' ? item.nameEn : item.nameTr}</div>
-          <p class="workshop-item-desc">${lang === 'en' ? item.descEn : item.descTr}</p>
-        </div>
-      `;
+      const swatch = document.createElement('div');
+      swatch.className = 'workshop-swatch';
+      swatch.style.background = item.swatch;
+      card.append(
+        swatch,
+        makeWorkshopInfo(
+          lang === 'en' ? item.nameEn : item.nameTr,
+          lang === 'en' ? item.descEn : item.descTr
+        )
+      );
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = equipped ? 'btn-metal' : 'btn-primary-gold';
@@ -1687,7 +1740,10 @@ class PrismaSliceApp {
 
     // 2. Finishes
     const finSec = document.createElement('div');
-    finSec.innerHTML = `<h3 class="workshop-section-title">${t('workshop_finishes')}</h3>`;
+    const finHeading = document.createElement('h3');
+    finHeading.className = 'workshop-section-title';
+    finHeading.textContent = t('workshop_finishes');
+    finSec.appendChild(finHeading);
     const finGrid = document.createElement('div');
     finGrid.className = 'workshop-grid';
 
@@ -1697,13 +1753,16 @@ class PrismaSliceApp {
       const equipped = save.workshop.equippedFinish === item.id;
       const card = document.createElement('div');
       card.className = `workshop-card ${equipped ? 'equipped' : ''}`;
-      card.innerHTML = `
-        <div class="workshop-swatch" style="background: ${item.swatch};"></div>
-        <div>
-          <div class="workshop-item-name">${lang === 'en' ? item.nameEn : item.nameTr}</div>
-          <p class="workshop-item-desc">${lang === 'en' ? item.descEn : item.descTr}</p>
-        </div>
-      `;
+      const swatch = document.createElement('div');
+      swatch.className = 'workshop-swatch';
+      swatch.style.background = item.swatch;
+      card.append(
+        swatch,
+        makeWorkshopInfo(
+          lang === 'en' ? item.nameEn : item.nameTr,
+          lang === 'en' ? item.descEn : item.descTr
+        )
+      );
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = equipped ? 'btn-metal' : 'btn-primary-gold';
@@ -2178,6 +2237,9 @@ class PrismaSliceApp {
     applyDomTranslations();
     this._updateLangButtons();
     this._refreshTitleSummary();
+    if (this.activeSubScreen) {
+      this._openSubScreen(this.activeSubScreen);
+    }
   }
 
   _updateLangButtons() {
@@ -2225,18 +2287,28 @@ class PrismaSliceApp {
 
   _showAchievementToast({ kicker, title }) {
     const container = document.getElementById('achievement-toast-container');
+    if (!container) return;
     while (container.children.length >= 3 && container.firstElementChild) {
       container.firstElementChild.remove();
     }
     const el = document.createElement('div');
     el.className = 'ach-toast';
-    el.innerHTML = `
-      <div class="ach-icon-box" aria-hidden="true">★</div>
-      <div>
-        <div class="ach-toast-kicker">${kicker}</div>
-        <div class="ach-toast-title">${title}</div>
-      </div>
-    `;
+
+    const icon = document.createElement('div');
+    icon.className = 'ach-icon-box';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '★';
+
+    const body = document.createElement('div');
+    const kickerEl = document.createElement('div');
+    kickerEl.className = 'ach-toast-kicker';
+    kickerEl.textContent = String(kicker ?? '');
+    const titleEl = document.createElement('div');
+    titleEl.className = 'ach-toast-title';
+    titleEl.textContent = String(title ?? '');
+
+    body.append(kickerEl, titleEl);
+    el.append(icon, body);
     container.appendChild(el);
     setTimeout(() => {
       el.remove();

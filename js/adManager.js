@@ -4,6 +4,8 @@
  * and provides a responsive in-game rewarded ad modal for Web & PWA.
  */
 
+import { t } from './i18n.js';
+
 export class AdManager {
   constructor(app) {
     this.app = app;
@@ -11,6 +13,7 @@ export class AdManager {
     this.lastAdTime = 0;
     this.isShowing = false;
     this._countdownTimer = null;
+    this._pendingFailure = null;
     this._initModalEvents();
   }
 
@@ -52,28 +55,29 @@ export class AdManager {
   showRewardedAd({ placement, amount = 50, onSuccess, onFailure }) {
     if (!this.canShowRewardedAd()) {
       const wait = this.getRemainingCooldownSec();
-      if (this.app?.vfx) {
-        this.app._showAchievementToast?.({
-          kicker: 'REKLAM BEKLEME',
-          title: `Lütfen ${wait} saniye sonra tekrar deneyin.`
-        });
-      }
+      this.app?._showAchievementToast?.({
+        kicker: t('ad_cooldown_kicker'),
+        title: t('ad_cooldown_wait').replace('{sec}', String(wait)),
+      });
       if (onFailure) onFailure('cooldown');
       return;
     }
 
     this.isShowing = true;
     this.lastAdTime = Date.now();
+    this._pendingFailure = onFailure || null;
 
     // 1. Native Android WebView Bridge Hook (if packaged into APK with Capacitor / TWA / Cordova)
     if (typeof window !== 'undefined' && window.AndroidBridge && typeof window.AndroidBridge.showRewardedAd === 'function') {
       try {
         window.__onAndroidRewardSuccess = () => {
           this.isShowing = false;
+          this._pendingFailure = null;
           if (onSuccess) onSuccess();
         };
         window.__onAndroidRewardFailed = (err) => {
           this.isShowing = false;
+          this._pendingFailure = null;
           if (onFailure) onFailure(err);
         };
         window.AndroidBridge.showRewardedAd(placement, amount);
@@ -87,9 +91,10 @@ export class AdManager {
     this._showSimulatedAd({ placement, amount, onSuccess, onFailure });
   }
 
-  _showSimulatedAd({ placement, amount, onSuccess, onFailure }) {
+  _showSimulatedAd({ placement, amount, onSuccess }) {
     if (typeof document === 'undefined') {
       this.isShowing = false;
+      this._pendingFailure = null;
       if (onSuccess) onSuccess();
       return;
     }
@@ -101,6 +106,7 @@ export class AdManager {
 
     if (!modal) {
       this.isShowing = false;
+      this._pendingFailure = null;
       if (onSuccess) onSuccess();
       return;
     }
@@ -109,10 +115,8 @@ export class AdManager {
     let timeLeft = durationSec;
 
     if (rewardDesc) {
-      rewardDesc.textContent =
-        placement === 'revive_blade'
-          ? `+${amount} Ekstra Kesim Hakkı (Can Kurtarma)`
-          : `+${amount} Kristal Tozu (Dust) Ödülü`;
+      const tpl = placement === 'revive_blade' ? t('ad_desc_revive') : t('ad_desc_dust');
+      rewardDesc.textContent = tpl.replace('{amount}', String(amount));
     }
 
     if (closeBtn) {
@@ -139,6 +143,7 @@ export class AdManager {
         clearInterval(this._countdownTimer);
         this._countdownTimer = null;
         this.isShowing = false;
+        this._pendingFailure = null;
         this.app._hideAllModals();
 
         if (this.app?.audio?.playVictory) {
@@ -154,6 +159,9 @@ export class AdManager {
     clearInterval(this._countdownTimer);
     this._countdownTimer = null;
     this.isShowing = false;
-    this.app._hideAllModals();
+    const failureCb = !wasCompleted ? this._pendingFailure : null;
+    this._pendingFailure = null;
+    this.app?._hideAllModals?.();
+    if (failureCb) failureCb('cancelled');
   }
 }

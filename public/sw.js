@@ -1,10 +1,10 @@
 /**
- * PRISMA SLICE — Offline-First Service Worker (v1.4.0)
+ * PRISMA SLICE — Offline-First Service Worker (v1.5.2)
  * Precaches application shell, manifest, icons, local stylesheets, scripts, and
  * Vite-bundled chunks so PRISMA SLICE runs 100% offline on mobile and desktop.
  */
 
-const CACHE_NAME = 'turgut-prisma-slice-v1.5.1';
+const CACHE_NAME = 'turgut-prisma-slice-v1.5.2';
 const FONT_CACHE_NAME = 'turgut-prisma-fonts-v1';
 
 const CORE_PRECACHE_URLS = [
@@ -122,8 +122,11 @@ self.addEventListener('fetch', (event) => {
       fetch(request)
         .then((res) => {
           if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+            const copyIndex = res.clone();
+            const copyRoot = res.clone();
+            caches.open(CACHE_NAME).then((cache) =>
+              Promise.all([cache.put('/index.html', copyIndex), cache.put('/', copyRoot)])
+            );
           }
           return res;
         })

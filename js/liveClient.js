@@ -382,6 +382,29 @@ export class LiveClient {
     }
   }
 
+  async deleteAccount(saveManager = null) {
+    const headers = {};
+    if (this._playerToken) {
+      headers.Authorization = `Bearer ${this._playerToken}`;
+    }
+    try {
+      const res = await fetch('/api/auth/account', {
+        method: 'DELETE',
+        headers,
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Hesap silinemedi.');
+      }
+    } finally {
+      this.setSessionToken(null);
+      if (saveManager) {
+        saveManager.reset();
+      }
+    }
+    return { ok: true };
+  }
+
   async syncPlayer(saveManager) {
     if (!saveManager) return null;
     if (this._playerToken) {
@@ -537,6 +560,13 @@ export class LiveClient {
       body: JSON.stringify(patch),
     });
     return data.player;
+  }
+
+  async deletePlayer(targetKey) {
+    const data = await this._adminFetch(`/api/admin/players/${encodeURIComponent(targetKey)}`, {
+      method: 'DELETE',
+    });
+    return data;
   }
 
   async exportLiveOpsBackup() {

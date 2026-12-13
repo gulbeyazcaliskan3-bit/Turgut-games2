@@ -679,22 +679,46 @@ export class PersistenceStore {
     if (this.mode === 'postgres' && this.pool) {
       const res = q
         ? await this.pool.query(
-            `SELECT p.*, a.username AS acc_username, a.account_id AS acc_id
+            `SELECT
+               COALESCE(p.player_id, a.player_id) AS player_id,
+               COALESCE(p.nickname, a.username, 'Oyuncu') AS nickname,
+               COALESCE(p.prism_dust, (a.games_json->'prismaSlice'->>'prismDust')::int, 35) AS prism_dust,
+               COALESCE(p.pending_dust_delta, a.pending_dust_delta, 0) AS pending_dust_delta,
+               COALESCE(p.forced_dust, a.forced_dust) AS forced_dust,
+               COALESCE(p.highest_unlocked_level, (a.games_json->'prismaSlice'->>'highestUnlockedLevel')::int, 1) AS highest_unlocked_level,
+               COALESCE(p.unlock_all_override, a.unlock_all_override, false) AS unlock_all_override,
+               COALESCE(p.stats_json, a.games_json->'prismaSlice'->'stats', '{}'::jsonb) AS stats_json,
+               COALESCE(p.created_at, a.created_at, NOW()) AS created_at,
+               COALESCE(p.last_seen_at, a.last_seen_at, a.last_login_at, NOW()) AS last_seen_at,
+               a.username AS acc_username,
+               a.account_id AS acc_id
              FROM prisma_players p
-             LEFT JOIN prisma_accounts a ON a.player_id = p.player_id
-             WHERE LOWER(p.player_id) LIKE $1
-                OR LOWER(p.nickname) LIKE $1
+             FULL OUTER JOIN prisma_accounts a ON a.player_id = p.player_id
+             WHERE LOWER(COALESCE(p.player_id, a.player_id, '')) LIKE $1
+                OR LOWER(COALESCE(p.nickname, a.username, '')) LIKE $1
                 OR LOWER(COALESCE(a.username, '')) LIKE $1
                 OR LOWER(COALESCE(a.account_id, '')) LIKE $1
-             ORDER BY p.last_seen_at DESC
+             ORDER BY COALESCE(p.last_seen_at, a.last_seen_at, a.last_login_at, NOW()) DESC
              LIMIT 100`,
             [`%${q}%`]
           )
         : await this.pool.query(
-            `SELECT p.*, a.username AS acc_username, a.account_id AS acc_id
+            `SELECT
+               COALESCE(p.player_id, a.player_id) AS player_id,
+               COALESCE(p.nickname, a.username, 'Oyuncu') AS nickname,
+               COALESCE(p.prism_dust, (a.games_json->'prismaSlice'->>'prismDust')::int, 35) AS prism_dust,
+               COALESCE(p.pending_dust_delta, a.pending_dust_delta, 0) AS pending_dust_delta,
+               COALESCE(p.forced_dust, a.forced_dust) AS forced_dust,
+               COALESCE(p.highest_unlocked_level, (a.games_json->'prismaSlice'->>'highestUnlockedLevel')::int, 1) AS highest_unlocked_level,
+               COALESCE(p.unlock_all_override, a.unlock_all_override, false) AS unlock_all_override,
+               COALESCE(p.stats_json, a.games_json->'prismaSlice'->'stats', '{}'::jsonb) AS stats_json,
+               COALESCE(p.created_at, a.created_at, NOW()) AS created_at,
+               COALESCE(p.last_seen_at, a.last_seen_at, a.last_login_at, NOW()) AS last_seen_at,
+               a.username AS acc_username,
+               a.account_id AS acc_id
              FROM prisma_players p
-             LEFT JOIN prisma_accounts a ON a.player_id = p.player_id
-             ORDER BY p.last_seen_at DESC
+             FULL OUTER JOIN prisma_accounts a ON a.player_id = p.player_id
+             ORDER BY COALESCE(p.last_seen_at, a.last_seen_at, a.last_login_at, NOW()) DESC
              LIMIT 100`
           );
       return res.rows
@@ -750,6 +774,104 @@ export class PersistenceStore {
     return filtered
       .sort((a, b) => (b.lastSeenAt || '').localeCompare(a.lastSeenAt || ''))
       .slice(0, 100);
+  }
+
+  async deleteAccount(accountId: string): Promise<boolean> {
+    const cleanId = sanitizeAccountId(accountId);
+    if (!cleanId) return false;
+
+    return this.withWriteLock(async () => {
+      const existing = await this.getAccountById(cleanId);
+      if (!existing) return false;
+
+      if (this.mode === 'postgres' && this.pool) {
+        await this.pool.query('DELETE FROM prisma_accounts WHERE account_id = $1', [cleanId]);
+        if (existing.playerId) {
+          await this.pool.query('DELETE FROM prisma_players WHERE player_id = $1', [existing.playerId]);
+        }
+        return true;
+      }
+
+      delete this.memorySnapshot.accounts[cleanId];
+      if (existing.playerId && this.memorySnapshot.players[existing.playerId]) {
+        delete this.memorySnapshot.players[existing.playerId];
+      }
+      await this.saveDiskSnapshot();
+      return true;
+    });
+  }
+
+  async adminDeletePlayer(target: string): Promise<{
+    deleted: boolean;
+    target: string;
+    playerId?: string;
+    username?: string;
+    accountId?: string;
+  }> {
+    const rawTarget = String(target || '').trim();
+    const cleanId = sanitizePlayerId(rawTarget);
+    const cleanUser = sanitizeUsername(rawTarget.replace(/^@/, ''));
+    const isAccountId = /^ACC-[A-Z0-9]{6,16}$/i.test(rawTarget);
+
+    return this.withWriteLock(async () => {
+      let linkedAcc: AccountRecord | null = null;
+      let linkedPlayer: PlayerRecord | null = null;
+
+      if (cleanId) {
+        linkedPlayer = await this.getPlayer(cleanId);
+        linkedAcc = await this.getAccountByPlayerId(cleanId);
+      } else if (isAccountId) {
+        linkedAcc = await this.getAccountById(rawTarget);
+        if (linkedAcc) {
+          linkedPlayer = await this.getPlayer(linkedAcc.playerId);
+        }
+      } else if (cleanUser) {
+        linkedAcc = await this.getAccountByUsername(cleanUser.username);
+        if (linkedAcc) {
+          linkedPlayer = await this.getPlayer(linkedAcc.playerId);
+        }
+      }
+
+      if (!linkedAcc && !linkedPlayer) {
+        return { deleted: false, target: rawTarget };
+      }
+
+      const pId = linkedPlayer?.playerId || linkedAcc?.playerId;
+      const accId = linkedAcc?.accountId;
+      const uName = linkedAcc?.username;
+
+      if (this.mode === 'postgres' && this.pool) {
+        if (accId) {
+          await this.pool.query('DELETE FROM prisma_accounts WHERE account_id = $1', [accId]);
+        }
+        if (pId) {
+          await this.pool.query('DELETE FROM prisma_players WHERE player_id = $1', [pId]);
+        }
+        return {
+          deleted: true,
+          target: rawTarget,
+          playerId: pId,
+          username: uName,
+          accountId: accId,
+        };
+      }
+
+      if (accId && this.memorySnapshot.accounts[accId]) {
+        delete this.memorySnapshot.accounts[accId];
+      }
+      if (pId && this.memorySnapshot.players[pId]) {
+        delete this.memorySnapshot.players[pId];
+      }
+      await this.saveDiskSnapshot();
+
+      return {
+        deleted: true,
+        target: rawTarget,
+        playerId: pId,
+        username: uName,
+        accountId: accId,
+      };
+    });
   }
 
   async adminUpdatePlayer(

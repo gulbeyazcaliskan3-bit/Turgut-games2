@@ -2231,8 +2231,9 @@ class PrismaSliceApp {
             <button type="button" id="btn-sync-now" class="btn-primary-gold admin-btn-sm">${t('sync_now_btn')}</button>
           </div>
         </div>
-        <div class="backup-actions" style="margin-top:8px;">
-          <button type="button" id="btn-logout-account" class="btn-danger-outline">${t('auth_logout_btn')}</button>
+        <div class="backup-actions" style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="btn-logout-account" class="btn-metal admin-btn-sm">${t('auth_logout_btn')}</button>
+          <button type="button" id="btn-delete-account" class="btn-danger-outline admin-btn-sm">${t('auth_delete_btn')}</button>
         </div>
         <p class="settings-sub" id="settings-sync-feedback"></p>
       </div>
@@ -2370,6 +2371,21 @@ class PrismaSliceApp {
         this._initPreferences();
         document.querySelectorAll('.screen--panel').forEach((el) => el.classList.remove('active'));
         this._enterAuthScreen('login');
+      });
+    });
+
+    document.getElementById('btn-delete-account')?.addEventListener('click', () => {
+      this.audio.playMenuClick();
+      this._openConfirm(t('auth_delete_confirm_title'), t('auth_delete_confirm_msg'), async () => {
+        try {
+          await this.liveClient.deleteAccount(this.saveManager);
+        } catch (err) {
+          console.warn('[Account] Deletion warning:', err);
+        }
+        this.audio.stopMusic?.();
+        this._initPreferences();
+        document.querySelectorAll('.screen--panel').forEach((el) => el.classList.remove('active'));
+        this._enterAuthScreen('register');
       });
     });
 
@@ -2813,9 +2829,14 @@ class PrismaSliceApp {
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
-          // Safe fallback if SW registration is blocked by sandboxed iframe
-        });
+        navigator.serviceWorker
+          .register('/sw.js', { scope: '/' })
+          .then((reg) => {
+            reg.update().catch(() => {});
+          })
+          .catch(() => {
+            // Safe fallback if SW registration is blocked by sandboxed iframe
+          });
       });
     }
   }

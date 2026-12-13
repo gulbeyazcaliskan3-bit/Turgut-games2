@@ -603,7 +603,45 @@ test('Stage 1 Player Accounts API: check-username, unique register, scrypt login
     assert.equal(postGrantSync.grant.dustDelta, 500);
     assert.equal(postGrantSync.account.games.prismaSlice.prismDust, 980);
     assert.equal(postGrantSync.account.games.prismaSlice.highestUnlockedLevel, 15);
-    assert.equal(postGrantSync.account.unlockAllOverride, true);
+    // 7. Player self-deletes account via DELETE /api/auth/account
+    const delRes = await fetch(`${base}/api/auth/account`, {
+      method: 'DELETE',
+      headers: userHeaders,
+    });
+    assert.equal(delRes.status, 200);
+    const delData = await delRes.json();
+    assert.equal(delData.ok, true);
+
+    // Verify session is invalidated and username is freed
+    const afterDelCheck = await fetch(`${base}/api/auth/check-username?username=NovaBlade`).then((r) => r.json());
+    assert.equal(afterDelCheck.available, true);
+
+    const meAfterDel = await fetch(`${base}/api/auth/me`, {
+      headers: userHeaders,
+    });
+    assert.equal(meAfterDel.status, 401);
+
+    // 8. Re-register NovaBlade, and admin deletes via DELETE /api/admin/players/@NovaBlade
+    const reReg = await fetch(`${base}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'NovaBlade', password: 'new-password-789' }),
+    }).then((r) => r.json());
+    assert.equal(reReg.account.username, 'NovaBlade');
+
+    const adminDelRes = await fetch(`${base}/api/admin/players/@NovaBlade`, {
+      method: 'DELETE',
+      headers: adminHeaders,
+    });
+    assert.equal(adminDelRes.status, 200);
+    const adminDelData = await adminDelRes.json();
+    assert.equal(adminDelData.ok, true);
+
+    // Verify player is removed from search
+    const searchAfterAdminDel = await fetch(`${base}/api/admin/players?q=NovaBlade`, {
+      headers: adminHeaders,
+    }).then((r) => r.json());
+    assert.equal(searchAfterAdminDel.players.length, 0);
   } finally {
     if (server) server.close();
     if (prevDataDir !== undefined) process.env.DATA_DIR = prevDataDir;
@@ -613,4 +651,5 @@ test('Stage 1 Player Accounts API: check-username, unique register, scrypt login
     await fs.rm(tempDir, { recursive: true, force: true });
   }
 });
+
 

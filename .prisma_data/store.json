@@ -774,6 +774,26 @@
       },
       "createdAt": "2026-12-13T12:52:33.965Z",
       "lastSeenAt": "2026-12-13T12:52:33.965Z"
+    },
+    "TG-CZSFGU": {
+      "playerId": "TG-CZSFGU",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T13:13:39.532Z",
+      "lastSeenAt": "2026-12-13T13:13:39.532Z"
     }
   },
   "accounts": {

@@ -256,6 +256,23 @@ export function createApiApp(store: PersistenceStore) {
     res.json({ ok: true });
   });
 
+  app.delete('/api/auth/account', requirePlayerAuth, async (req, res) => {
+    try {
+      const auth = (req as AuthenticatedPlayerRequest).playerAuth!;
+      const deleted = await store.deleteAccount(auth.accountId);
+      if (!deleted) {
+        res.status(404).json({ error: 'Hesap bulunamadı veya zaten silinmiş.' });
+        return;
+      }
+      res.clearCookie(PLAYER_SESSION_COOKIE, { path: '/' });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, message: 'Hesap kalıcı olarak silindi.' });
+    } catch (err) {
+      console.error('[API] Auth delete account error:', err);
+      res.status(500).json({ error: 'Hesap silinemedi.' });
+    }
+  });
+
   // Player registration, Render wake recovery, and admin Dust/unlock sync
   app.post('/api/player/sync', async (req, res) => {
     try {
@@ -478,6 +495,27 @@ export function createApiApp(store: PersistenceStore) {
     } catch (err) {
       console.error('[API] Admin player update failed:', err);
       res.status(500).json({ error: 'Oyuncu güncellenemedi.' });
+    }
+  });
+
+  app.delete('/api/admin/players/:playerId', requireAdminAuth, async (req, res) => {
+    try {
+      const rawTarget = String(req.params.playerId || '').trim();
+      const validPlayerId = sanitizePlayerId(rawTarget);
+      const validUsername = sanitizeUsername(rawTarget.replace(/^@/, ''));
+      if (!validPlayerId && !validUsername && !/^ACC-[A-Z0-9]{6,16}$/i.test(rawTarget)) {
+        res.status(400).json({ error: 'Geçersiz Oyuncu ID veya kullanıcı adı formatı.' });
+        return;
+      }
+      const result = await store.adminDeletePlayer(rawTarget);
+      if (!result.deleted) {
+        res.status(404).json({ error: 'Silinecek oyuncu veya hesap sunucuda bulunamadı.' });
+        return;
+      }
+      res.json({ ok: true, deleted: result });
+    } catch (err) {
+      console.error('[API] Admin player delete failed:', err);
+      res.status(500).json({ error: 'Oyuncu veya hesap silinemedi.' });
     }
   });
 

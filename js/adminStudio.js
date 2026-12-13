@@ -701,9 +701,12 @@ export class AdminStudio {
       if (players.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'admin-empty-state';
-        empty.textContent = searchVal.trim()
-          ? 'Aramanızla eşleşen @kullanıcı adı veya Oyuncu ID bulunamadı.'
-          : 'Henüz sunucuya kayıtlı hesap veya oyuncu yok. Hesap açıldığında otomatik listelenir.';
+        const cleanQuery = searchVal.trim();
+        if (cleanQuery) {
+          empty.innerHTML = `<strong>Aramanızla eşleşen "@${cleanQuery.replace(/^@/, '')}" veya "${cleanQuery}" bu sunucu veritabanında bulunamadı.</strong><br><small style="color:#94A3B8; display:inline-block; margin-top:6px;">İpucu: AI Studio önizleme ile Render (onrender.com) iki bağımsız sunucudur. AI Studio'daki hesap ve ilerlemenizi Render'a aktarmak için Tab 4'ten <em>Live-Ops Yedek İndir</em> yapıp Render'da <em>Yedek Geri Yükle</em> yapabilirsiniz.</small>`;
+        } else {
+          empty.textContent = 'Henüz bu sunucuya kayıtlı hesap veya oyuncu yok. İlk hesap açıldığında otomatik olarak burada listelenir.';
+        }
         listEl.appendChild(empty);
         return;
       }
@@ -858,7 +861,29 @@ export class AdminStudio {
       this._mutatePlayer(targetKey, { unlockAllOverride: !p.unlockAllOverride }, isSelf)
     );
 
-    actions.append(plus100, plus500, dustGroup, lvlGroup, unlockBtn);
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-danger-outline admin-btn-sm';
+    deleteBtn.textContent = 'Hesabı/Kaydı Sil';
+    deleteBtn.title = 'Oyuncu ve hesap kaydını kalıcı olarak sil';
+    deleteBtn.addEventListener('click', async () => {
+      const confirmMsg = `${targetKey} oyuncu/hesap kaydı kalıcı olarak silinsin mi? Bu işlem geri alınamaz.`;
+      if (!window.confirm(confirmMsg)) return;
+      try {
+        await this.liveClient.deletePlayer(targetKey);
+        if (isSelf) {
+          this.liveClient.setSessionToken(null);
+          this.app.saveManager.resetForLogout();
+          this.app._initPreferences();
+        }
+        await this._loadAndRenderPlayers();
+        this._showStatus(`${targetKey} kalıcı olarak silindi.`);
+      } catch (err) {
+        this._showStatus(err.message || 'Silme işlemi başarısız oldu.', true);
+      }
+    });
+
+    actions.append(plus100, plus500, dustGroup, lvlGroup, unlockBtn, deleteBtn);
     row.append(info, actions);
     return row;
   }

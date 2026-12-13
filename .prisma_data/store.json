@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "adminPasswordHash": "07f738915210e86b5bd9b6365f273cfc:5edbbb4d030b104d9f5d04aefaae3e876f2a4c980088814d19ed536a055a0fc948cd209b81377271089d530a81b2db0cf17522f0a3ad0f111aa9bb2920bcce66",
+  "liveConfig": {
+    "revision": 1,
+    "updatedAt": "2026-12-13T08:38:31.321Z",
+    "gameSpeed": 0.84,
+    "shopPrices": {
+      "ingamePowerupCost": 50,
+      "adRewardDust": 50,
+      "adCooldownSec": 30,
+      "powerups": {
+        "quake": 25,
+        "chroma": 30,
+        "blade": 35
+      },
+      "themes": {
+        "crystal": 0,
+        "fruit_edition": 250
+      },
+      "trails": {
+        "gold_standard": 0,
+        "azure_plasma": 40,
+        "emerald_arc": 75,
+        "ruby_forge": 120
+      },
+      "finishes": {
+        "quartz": 0,
+        "obsidian_edge": 60,
+        "prism_royal": 110
+      }
+    },
+    "levelOverrides": {},
+    "customLevels": [],
+    "deletedLevelIds": []
+  },
+  "players": {
+    "TG-DELD4N": {
+      "playerId": "TG-DELD4N",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:55:16.966Z",
+      "lastSeenAt": "2026-12-13T08:55:16.966Z"
+    },
+    "TG-H77XHC": {
+      "playerId": "TG-H77XHC",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:55:42.399Z",
+      "lastSeenAt": "2026-12-13T08:55:42.399Z"
+    },
+    "TG-RF7FUH": {
+      "playerId": "TG-RF7FUH",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:56:25.670Z",
+      "lastSeenAt": "2026-12-13T08:56:25.670Z"
+    },
+    "TG-GCVE9F": {
+      "playerId": "TG-GCVE9F",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:56:37.750Z",
+      "lastSeenAt": "2026-12-13T08:56:37.750Z"
+    },
+    "TG-YHNXK8": {
+      "playerId": "TG-YHNXK8",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:56:54.973Z",
+      "lastSeenAt": "2026-12-13T08:56:54.973Z"
+    },
+    "TG-5FG3P5": {
+      "playerId": "TG-5FG3P5",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:57:47.842Z",
+      "lastSeenAt": "2026-12-13T08:57:47.842Z"
+    },
+    "TG-F2AMFX": {
+      "playerId": "TG-F2AMFX",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T08:58:07.277Z",
+      "lastSeenAt": "2026-12-13T08:58:07.277Z"
+    },
+    "TG-RUTPAR": {
+      "playerId": "TG-RUTPAR",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:00:29.366Z",
+      "lastSeenAt": "2026-12-13T09:00:29.366Z"
+    },
+    "TG-Q7UVAZ": {
+      "playerId": "TG-Q7UVAZ",
+      "nickname": "Efebey",
+      "prismDust": 86,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 30,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 167,
+        "crystalsShattered": 422,
+        "highestCombo": 14,
+        "totalScore": 97882,
+        "completedLevels": 30,
+        "totalStars": 67,
+        "playTimeSec": 780
+      },
+      "createdAt": "2026-12-13T09:01:22.223Z",
+      "lastSeenAt": "2026-12-13T10:13:32.180Z"
+    },
+    "TG-Z2B555": {
+      "playerId": "TG-Z2B555",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:01:29.638Z",
+      "lastSeenAt": "2026-12-13T09:01:29.638Z"
+    },
+    "TG-HU2JLR": {
+      "playerId": "TG-HU2JLR",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:01:46.955Z",
+      "lastSeenAt": "2026-12-13T09:01:46.955Z"
+    },
+    "TG-FXW8M4": {
+      "playerId": "TG-FXW8M4",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:02:17.094Z",
+      "lastSeenAt": "2026-12-13T09:02:17.094Z"
+    },
+    "TG-WKC4QW": {
+      "playerId": "TG-WKC4QW",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:02:29.269Z",
+      "lastSeenAt": "2026-12-13T09:02:29.269Z"
+    },
+    "TG-37GYNH": {
+      "playerId": "TG-37GYNH",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:02:41.529Z",
+      "lastSeenAt": "2026-12-13T09:02:41.529Z"
+    },
+    "TG-GRHE4P": {
+      "playerId": "TG-GRHE4P",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T09:02:52.502Z",
+      "lastSeenAt": "2026-12-13T09:02:52.502Z"
+    },
+    "TG-P36BR3": {
+      "playerId": "TG-P36BR3",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T10:00:32.036Z",
+      "lastSeenAt": "2026-12-13T10:00:32.036Z"
+    },
+    "TG-VCLNTV": {
+      "playerId": "TG-VCLNTV",
+      "nickname": "Oyuncu",
+      "prismDust": 35,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T10:01:34.211Z",
+      "lastSeenAt": "2026-12-13T10:01:34.211Z"
+    },
+    "TG-EF7PBU": {
+      "playerId": "TG-EF7PBU",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 5
+      },
+      "createdAt": "2026-12-13T10:08:43.990Z",
+      "lastSeenAt": "2026-12-13T10:08:55.897Z"
+    },
+    "TG-U5AWJE": {
+      "playerId": "TG-U5AWJE",
+      "nickname": "Oyuncu",
+      "prismDust": 106,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T10:09:48.633Z",
+      "lastSeenAt": "2026-12-13T10:09:55.135Z"
+    },
+    "TG-VZW3FF": {
+      "playerId": "TG-VZW3FF",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 10
+      },
+      "createdAt": "2026-12-13T10:11:59.205Z",
+      "lastSeenAt": "2026-12-13T10:12:16.986Z"
+    },
+    "TG-4H9HUQ": {
+      "playerId": "TG-4H9HUQ",
+      "nickname": "Oyuncu",
+      "prismDust": 101,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 10
+      },
+      "createdAt": "2026-12-13T10:12:44.320Z",
+      "lastSeenAt": "2026-12-13T10:13:00.718Z"
+    },
+    "TG-6L459Y": {
+      "playerId": "TG-6L459Y",
+      "nickname": "Oyuncu",
+      "prismDust": 106,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 2,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 1,
+        "crystalsShattered": 2,
+        "highestCombo": 1,
+        "totalScore": 807,
+        "completedLevels": 1,
+        "totalStars": 3,
+        "playTimeSec": 10
+      },
+      "createdAt": "2026-12-13T10:13:25.498Z",
+      "lastSeenAt": "2026-12-13T10:13:40.624Z"
+    },
+    "TG-J88QXQ": {
+      "playerId": "TG-J88QXQ",
+      "nickname": "Oyuncu",
+      "prismDust": 85,
+      "pendingDustDelta": 0,
+      "forcedDust": null,
+      "highestUnlockedLevel": 1,
+      "unlockAllOverride": false,
+      "stats": {
+        "totalSlices": 0,
+        "crystalsShattered": 0,
+        "highestCombo": 1,
+        "totalScore": 0,
+        "completedLevels": 0,
+        "totalStars": 0,
+        "playTimeSec": 0
+      },
+      "createdAt": "2026-12-13T10:14:03.535Z",
+      "lastSeenAt": "2026-12-13T10:14:15.281Z"
+    }
+  }
+}

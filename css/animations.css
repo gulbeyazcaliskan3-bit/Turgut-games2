@@ -1,0 +1,155 @@
+/* ==========================================================================
+   TURGUT GAMES — PRISMA SLICE v1.0.0
+   Compositor-Only Animations (transform, opacity)
+   ========================================================================== */
+
+@keyframes tgCrestReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(10px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tgWordmarkReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes prismPulseIdle {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.015);
+  }
+}
+
+@keyframes modalEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes starPop {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.24);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes comboBump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes toastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes finalCutReveal {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.86);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.screen--intro.active .intro-crest {
+  animation: tgCrestReveal 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.screen--intro.active .intro-wordmark {
+  animation: tgWordmarkReveal 850ms 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.screen--intro.active .intro-subline {
+  animation: tgWordmarkReveal 850ms 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.title-prism-svg {
+  animation: prismPulseIdle 4.2s ease-in-out infinite;
+}
+
+.modal-card:not(.hidden) {
+  animation: modalEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.v-star.earned {
+  animation: starPop 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.v-star[data-star="2"].earned {
+  animation-delay: 140ms;
+}
+
+.v-star[data-star="3"].earned {
+  animation-delay: 280ms;
+}
+
+.combo-bump {
+  animation: comboBump 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ach-toast {
+  animation: toastSlideIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.final-cut-banner:not(.hidden) {
+  animation: finalCutReveal 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

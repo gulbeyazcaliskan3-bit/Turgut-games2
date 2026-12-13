@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg-slate" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#090E1A" />
+    </radialGradient>
+    <linearGradient id="gold-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="cyan-facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.35" />
+    </linearGradient>
+    <linearGradient id="amber-facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCD34D" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0.48" />
+    </linearGradient>
+    <linearGradient id="ruby-facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDA4AF" stop-opacity="0.65" />
+      <stop offset="100%" stop-color="#E11D48" stop-opacity="0.28" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg-slate)" />
+  <rect x="16" y="16" width="480" height="480" rx="100" fill="none" stroke="rgba(245, 158, 11, 0.25)" stroke-width="4" />
+
+  <!-- Outer Brushed-Metal Prism -->
+  <polygon points="256,74 422,172 374,394 138,394 90,172" fill="#1E293B" stroke="url(#gold-rim)" stroke-width="10" stroke-linejoin="round" />
+
+  <!-- Internal Refracting Crystal Facets -->
+  <polygon points="256,82 414,174 256,256" fill="url(#amber-facet)" />
+  <polygon points="256,82 98,174 256,256" fill="url(#cyan-facet)" />
+  <polygon points="98,174 256,256 142,386" fill="url(#ruby-facet)" />
+  <polygon points="414,174 370,386 256,256" fill="rgba(245, 158, 11, 0.22)" />
+  <polygon points="142,386 256,256 370,386" fill="rgba(56, 189, 248, 0.16)" />
+
+  <!-- Specular Facet Ribs -->
+  <g stroke="rgba(248, 250, 252, 0.45)" stroke-width="3">
+    <line x1="256" y1="82" x2="256" y2="256" />
+    <line x1="98" y1="174" x2="256" y2="256" />
+    <line x1="414" y1="174" x2="256" y2="256" />
+    <line x1="142" y1="386" x2="256" y2="256" />
+    <line x1="370" y1="386" x2="256" y2="256" />
+  </g>
+
+  <!-- Diagonal Laser Slice Cut -->
+  <line x1="72" y1="336" x2="442" y2="146" stroke="#F59E0B" stroke-width="26" stroke-linecap="round" opacity="0.34" />
+  <line x1="72" y1="336" x2="442" y2="146" stroke="#FDE68A" stroke-width="12" stroke-linecap="round" opacity="0.88" />
+  <line x1="72" y1="336" x2="442" y2="146" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Slice Spark -->
+  <circle cx="384" cy="176" r="10" fill="#FFFFFF" />
+  <circle cx="384" cy="176" r="20" fill="#FBBF24" opacity="0.35" />
+</svg>

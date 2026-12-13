@@ -1,0 +1,39 @@
+{
+  "id": "/",
+  "name": "PRISMA SLICE",
+  "short_name": "Prisma Slice",
+  "description": "Precision 2D crystal-physics slicing puzzle game by Turgut Games. Slice translucent glass prisms and fresh fruits across 30 handcrafted chambers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "theme_color": "#0F172A",
+  "background_color": "#0F172A",
+  "lang": "tr",
+  "dir": "ltr",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

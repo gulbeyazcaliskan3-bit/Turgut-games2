@@ -1,0 +1,350 @@
+/**
+ * PRISMA SLICE — Render-Ready Express Live-Ops Server & Vite Entry Point
+ * Serves the game SPA (Vite middlewares in dev, static dist/ in production)
+ * alongside persistent Live-Ops, Player Sync, and Secret Admin Studio APIs.
+ */
+
+import 'dotenv/config';
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  checkLoginRateLimit,
+  getEnvPasscode,
+  hashPasswordScrypt,
+  issueAdminToken,
+  requireAdminAuth,
+  resetLoginRateLimit,
+  verifyPasswordScrypt,
+  verifyPlaintextPasscode,
+} from './server/auth.ts';
+import { PersistenceStore } from './server/store.ts';
+import { clampInt, sanitizePlayerId } from './server/validation.ts';
+
+export function createApiApp(store: PersistenceStore) {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '2mb' }));
+
+  // Public health check for Render & monitoring
+  app.get('/api/health', (_req, res) => {
+    const status = store.getStatusInfo();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      ...status,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Public Live-Ops config (gameSpeed, shopPrices, custom/edited chambers)
+  app.get('/api/live-config', async (_req, res) => {
+    try {
+      const liveConfig = await store.getLiveConfig();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(liveConfig);
+    } catch (err) {
+      console.error('[API] Failed to read live-config:', err);
+      res.status(500).json({ error: 'Canlı yapılandırma okunamadı.' });
+    }
+  });
+
+  // Player registration, Render wake recovery, and admin Dust/unlock sync
+  app.post('/api/player/sync', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const result = await store.syncPlayer(body);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(result);
+    } catch (err) {
+      console.error('[API] Player sync failed:', err);
+      res.status(500).json({ error: 'Oyuncu senkronizasyonu başarısız oldu.' });
+    }
+  });
+
+  // Admin Gate Status (never reveals secrets)
+  app.get('/api/admin/status', async (_req, res) => {
+    try {
+      const envPass = getEnvPasscode();
+      const storedHash = await store.getAdminPasswordHash();
+      const source = envPass ? 'env' : storedHash ? 'claimed' : 'unconfigured';
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        configured: source !== 'unconfigured',
+        source,
+        ...store.getStatusInfo(),
+      });
+    } catch (err) {
+      console.error('[API] Admin status error:', err);
+      res.status(500).json({ error: 'Durum kontrol edilemedi.' });
+    }
+  });
+
+  // One-time first-run admin password setup when ADMIN_PASSCODE env is unset
+  app.post('/api/admin/setup', async (req, res) => {
+    try {
+      const envPass = getEnvPasscode();
+      if (envPass) {
+        res.status(409).json({
+          error: 'Yönetici şifresi sunucu ortam ayarlarından tanımlanmış. Mevcut şifrenizle giriş yapın.',
+        });
+        return;
+      }
+      const existingHash = await store.getAdminPasswordHash();
+      if (existingHash) {
+        res.status(409).json({
+          error: 'Yönetici şifresi zaten oluşturulmuş. Giriş ekranını kullanın.',
+        });
+        return;
+      }
+
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+      if (password.length < 4 || password.length > 128) {
+        res.status(400).json({ error: 'Şifre en az 4, en fazla 128 karakter olmalıdır.' });
+        return;
+      }
+
+      const hash = hashPasswordScrypt(password);
+      const claimed = await store.claimAdminPasswordHash(hash);
+      if (!claimed) {
+        res.status(409).json({ error: 'Yönetici şifresi zaten oluşturulmuş.' });
+        return;
+      }
+
+      const token = issueAdminToken();
+      res.json({
+        token,
+        status: {
+          configured: true,
+          source: 'claimed',
+          ...store.getStatusInfo(),
+        },
+      });
+    } catch (err) {
+      console.error('[API] Admin setup failed:', err);
+      res.status(500).json({ error: 'Yönetici kurulumu başarısız oldu.' });
+    }
+  });
+
+  // Admin Login
+  app.post('/api/admin/login', async (req, res) => {
+    try {
+      const clientKey = req.ip || 'unknown';
+      const limit = checkLoginRateLimit(clientKey);
+      if (!limit.allowed) {
+        res.status(429).json({
+          error: `Çok fazla hatalı deneme. Lütfen ${limit.retryAfterSec} saniye bekleyin.`,
+        });
+        return;
+      }
+
+      const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+      if (!password) {
+        res.status(400).json({ error: 'Şifre boş bırakılamaz.' });
+        return;
+      }
+
+      const envPass = getEnvPasscode();
+      let valid = false;
+      let source: 'env' | 'claimed' = 'env';
+
+      if (envPass) {
+        valid = verifyPlaintextPasscode(password, envPass);
+        source = 'env';
+      } else {
+        const storedHash = await store.getAdminPasswordHash();
+        if (!storedHash) {
+          res.status(409).json({ error: 'Henüz yönetici şifresi oluşturulmamış.' });
+          return;
+        }
+        valid = verifyPasswordScrypt(password, storedHash);
+        source = 'claimed';
+      }
+
+      if (!valid) {
+        res.status(401).json({ error: 'Hatalı yönetici şifresi.' });
+        return;
+      }
+
+      resetLoginRateLimit(clientKey);
+      const token = issueAdminToken();
+      res.json({
+        token,
+        status: {
+          configured: true,
+          source,
+          ...store.getStatusInfo(),
+        },
+      });
+    } catch (err) {
+      console.error('[API] Admin login error:', err);
+      res.status(500).json({ error: 'Giriş doğrulaması başarısız oldu.' });
+    }
+  });
+
+  // Protected Admin Routes
+  app.get('/api/admin/config', requireAdminAuth, async (_req, res) => {
+    const liveConfig = await store.getLiveConfig();
+    res.json({
+      liveConfig,
+      ...store.getStatusInfo(),
+    });
+  });
+
+  app.put('/api/admin/config', requireAdminAuth, async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const liveConfig = await store.updateConfigFields({
+        gameSpeed: body.gameSpeed,
+        shopPrices: body.shopPrices,
+      });
+      res.json({ liveConfig });
+    } catch (err) {
+      console.error('[API] Admin config update failed:', err);
+      res.status(400).json({ error: 'Ayarlar güncellenemedi.' });
+    }
+  });
+
+  app.put('/api/admin/levels', requireAdminAuth, async (req, res) => {
+    try {
+      const result = await store.upsertLevel(req.body?.level ?? req.body);
+      if (!result) {
+        res.status(400).json({
+          error: 'Geçersiz bölüm verisi. En az 1 kristal veya kristalli buz bloğu bulunmalıdır.',
+        });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.error('[API] Admin level upsert failed:', err);
+      res.status(500).json({ error: 'Bölüm kaydedilemedi.' });
+    }
+  });
+
+  app.delete('/api/admin/levels/:id', requireAdminAuth, async (req, res) => {
+    try {
+      const id = clampInt(req.params.id, 1, 999, 0);
+      if (id < 1) {
+        res.status(400).json({ error: 'Geçersiz bölüm numarası.' });
+        return;
+      }
+      const liveConfig = await store.deleteLevelOverrideOrCustom(id);
+      res.json({ liveConfig });
+    } catch (err) {
+      console.error('[API] Admin level delete failed:', err);
+      res.status(500).json({ error: 'Bölüm silinemedi.' });
+    }
+  });
+
+  app.get('/api/admin/players', requireAdminAuth, async (req, res) => {
+    try {
+      const q = typeof req.query.q === 'string' ? req.query.q : '';
+      const players = await store.listPlayers(q);
+      res.json({ players });
+    } catch (err) {
+      console.error('[API] Admin players list failed:', err);
+      res.status(500).json({ error: 'Oyuncu listesi alınamadı.' });
+    }
+  });
+
+  app.patch('/api/admin/players/:playerId', requireAdminAuth, async (req, res) => {
+    try {
+      const cleanId = sanitizePlayerId(req.params.playerId);
+      if (!cleanId) {
+        res.status(400).json({ error: 'Geçersiz Oyuncu ID formatı.' });
+        return;
+      }
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const updated = await store.adminUpdatePlayer(cleanId, {
+        addDust: body.addDust,
+        setDust: body.setDust,
+        unlockAllOverride: body.unlockAllOverride,
+        highestUnlockedLevel: body.highestUnlockedLevel,
+      });
+      if (!updated) {
+        res.status(404).json({ error: 'Bu Oyuncu ID sunucuda bulunamadı.' });
+        return;
+      }
+      res.json({ player: updated });
+    } catch (err) {
+      console.error('[API] Admin player update failed:', err);
+      res.status(500).json({ error: 'Oyuncu güncellenemedi.' });
+    }
+  });
+
+  app.get('/api/admin/backup', requireAdminAuth, async (_req, res) => {
+    try {
+      const backup = await store.exportBackup();
+      res.json(backup);
+    } catch (err) {
+      console.error('[API] Backup export failed:', err);
+      res.status(500).json({ error: 'Yedek oluşturulamadı.' });
+    }
+  });
+
+  app.post('/api/admin/backup/restore', requireAdminAuth, async (req, res) => {
+    try {
+      const result = await store.importBackup(req.body);
+      if (!result) {
+        res.status(400).json({ error: 'Geçersiz Live-Ops yedek dosyası.' });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      console.error('[API] Backup restore failed:', err);
+      res.status(500).json({ error: 'Yedek geri yüklenemedi.' });
+    }
+  });
+
+  return app;
+}
+
+async function startServer() {
+  const store = new PersistenceStore();
+  await store.init();
+
+  const app = createApiApp(store);
+  const isProd = process.env.NODE_ENV === 'production';
+  const rootDir = path.resolve(process.cwd());
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(rootDir, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (req, res, next) => {
+      if (req.path.startsWith('/api/')) return next();
+      const indexFile = path.resolve(distDir, 'index.html');
+      if (fs.existsSync(indexFile)) {
+        res.sendFile(indexFile);
+      } else {
+        res.status(404).send('Build output not found. Run npm run build first.');
+      }
+    });
+  }
+
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, '0.0.0.0', () => {
+    const status = store.getStatusInfo();
+    console.log(
+      `[PRISMA SLICE] Server running on port ${port} (${isProd ? 'production' : 'dev'}, store=${status.persistenceMode})`
+    );
+  });
+}
+
+const isEntryPoint =
+  typeof process.argv[1] === 'string' &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntryPoint) {
+  startServer().catch((err) => {
+    console.error('[PRISMA SLICE] Fatal startup error:', err);
+    process.exit(1);
+  });
+}

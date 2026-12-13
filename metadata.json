@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Prisma Slice x",
+  "description": "An offline crystal-cutting puzzle game featuring modular physics, dynamic combinations, cinematic menus, and immersive audio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

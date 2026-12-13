@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>PRISMA SLICE — Turgut Games</title>
+    <meta name="description" content="Precision 2D crystal-physics slicing puzzle game by Turgut Games. Slice translucent glass prisms, trigger harmonic chain reactions, and master 30 handcrafted chambers." />
+    <meta property="og:title" content="PRISMA SLICE — Turgut Games" />
+    <meta property="og:description" content="Precision 2D crystal-physics slicing puzzle game by Turgut Games. Slice translucent glass prisms, trigger harmonic chain reactions, and master 30 handcrafted chambers." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0F172A" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Prisma Slice" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/css/theme.css" />
+    <link rel="stylesheet" href="/css/animations.css" />
+  </head>
+  <body data-state="intro">
+    <!-- 1. TURGUT GAMES CINEMATIC STUDIO INTRO -->
+    <section id="screen-intro" class="screen screen--intro active" aria-label="Turgut Games Studio Intro">
+      <div class="intro-stage">
+        <div class="intro-crest" id="intro-emblem-gate" role="button" tabindex="0" aria-label="Turgut Games Logo">
+          <svg viewBox="0 0 120 120" class="intro-svg">
+            <defs>
+              <linearGradient id="tg-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FCD34D" />
+                <stop offset="50%" stop-color="#F59E0B" />
+                <stop offset="100%" stop-color="#B45309" />
+              </linearGradient>
+              <linearGradient id="tg-slate" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#334155" />
+                <stop offset="100%" stop-color="#0F172A" />
+              </linearGradient>
+            </defs>
+            <polygon points="60,8 108,34 108,86 60,112 12,86 12,34" fill="url(#tg-slate)" stroke="url(#tg-gold)" stroke-width="2.5" />
+            <polygon points="60,20 96,40 60,60 24,40" fill="rgba(245, 158, 11, 0.16)" stroke="#F59E0B" stroke-width="1.5" />
+            <polygon points="60,60 96,40 96,80 60,100" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(248, 250, 252, 0.35)" stroke-width="1.2" />
+            <polygon points="60,60 24,40 24,80 60,100" fill="rgba(245, 158, 11, 0.08)" stroke="rgba(248, 250, 252, 0.25)" stroke-width="1.2" />
+            <line x1="60" y1="8" x2="60" y2="112" stroke="rgba(252, 211, 77, 0.55)" stroke-width="1" />
+          </svg>
+        </div>
+        <h1 class="intro-wordmark" id="intro-wordmark-gate" role="button" tabindex="0">TURGUT GAMES</h1>
+        <p class="intro-subline" data-i18n="intro_presents">INTERACTIVE PHYSICS DIVISION</p>
+      </div>
+      <button id="btn-skip-intro" type="button" class="btn-ghost-subtle intro-skip" data-i18n="skip_intro">Geç</button>
+    </section>
+
+    <!-- 2. PRISMA SLICE LOADING SCREEN (1.5s) -->
+    <section id="screen-loading" class="screen screen--loading" aria-label="Loading Screen">
+      <div class="loading-stage">
+        <div class="loading-emblem" aria-hidden="true">
+          <svg viewBox="0 0 80 80" class="loading-svg">
+            <polygon points="40,6 72,24 72,56 40,74 8,56 8,24" fill="rgba(30, 41, 59, 0.8)" stroke="#F59E0B" stroke-width="2" />
+            <line x1="14" y1="54" x2="66" y2="26" stroke="#38BDF8" stroke-width="2.5" stroke-linecap="round" />
+            <polygon points="40,14 64,28 40,42 16,28" fill="rgba(56, 189, 248, 0.18)" />
+          </svg>
+        </div>
+        <div class="loading-title">PRISMA SLICE</div>
+        <div class="loading-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loading-progressbar">
+          <div class="loading-bar-fill" id="loading-bar-fill"></div>
+        </div>
+        <div class="loading-status" id="loading-status" data-i18n="loading_assets">Kristal fizik motoru kalibre ediliyor...</div>
+      </div>
+    </section>
+
+    <!-- 3. MAIN MENU WITH LIVE BACKGROUND CRYSTAL PHYSICS -->
+    <section id="screen-title" class="screen screen--title" aria-label="Main Menu">
+      <canvas id="bg-physics-canvas" data-testid="bg-physics-canvas" aria-hidden="true"></canvas>
+      <div class="title-scrim" aria-hidden="true"></div>
+
+      <div class="title-shell">
+        <div class="title-top-row">
+          <div class="studio-mark" id="studio-mark-gate">
+            <svg viewBox="0 0 28 28" class="studio-mark-icon" aria-hidden="true">
+              <polygon points="14,2 25,8 25,20 14,26 3,20 3,8" fill="none" stroke="#F59E0B" stroke-width="1.8" />
+              <line x1="14" y1="2" x2="14" y2="26" stroke="#F59E0B" stroke-width="1.2" opacity="0.6" />
+            </svg>
+            <span>TURGUT GAMES</span>
+          </div>
+
+          <div class="title-utility-bar">
+            <button type="button" id="btn-install-pwa" class="btn-install-pwa hidden" aria-label="Install App">
+              <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
+                <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span id="btn-install-pwa-label" data-i18n="install_app">Uygulamayı Yükle</span>
+            </button>
+            <div class="lang-switch" role="group" aria-label="Language">
+              <button type="button" id="btn-lang-tr" class="lang-btn active" data-lang="tr">TR</button>
+              <button type="button" id="btn-lang-en" class="lang-btn" data-lang="en">EN</button>
+            </div>
+            <button type="button" id="btn-title-mute" class="icon-square-btn" aria-label="Sesi Aç/Kapat" title="Ses [M]">
+              <svg viewBox="0 0 24 24" class="ui-svg" id="title-mute-icon">
+                <path d="M11 5L6 9H2v6h4l5 4V5z" fill="currentColor" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <main class="title-hero">
+          <div class="title-emblem-lockup" id="title-emblem-gate" role="button" tabindex="0" aria-label="Turgut Games Prisma Slice Logo">
+            <svg viewBox="0 0 96 96" class="title-prism-svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="prism-amber" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.9" />
+                  <stop offset="100%" stop-color="#D97706" stop-opacity="0.45" />
+                </linearGradient>
+                <linearGradient id="prism-cyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.7" />
+                  <stop offset="100%" stop-color="#0284C7" stop-opacity="0.25" />
+                </linearGradient>
+              </defs>
+              <polygon points="48,6 88,30 74,82 22,82 8,30" fill="rgba(30, 41, 59, 0.72)" stroke="#F59E0B" stroke-width="2" />
+              <polygon points="48,6 88,30 48,48" fill="url(#prism-amber)" />
+              <polygon points="48,6 8,30 48,48" fill="url(#prism-cyan)" />
+              <polygon points="8,30 48,48 22,82" fill="rgba(248, 250, 252, 0.08)" />
+              <polygon points="88,30 74,82 48,48" fill="rgba(245, 158, 11, 0.14)" />
+              <line x1="12" y1="62" x2="86" y2="24" stroke="#F8FAFC" stroke-width="2.2" stroke-linecap="round" />
+              <line x1="12" y1="62" x2="86" y2="24" stroke="#F59E0B" stroke-width="5" stroke-linecap="round" opacity="0.25" />
+            </svg>
+            <div class="title-heading-group">
+              <h1 class="game-title">PRISMA SLICE</h1>
+              <p class="game-subtitle" data-i18n="game_subtitle">Hassas Kristal Kırılma ve Fizik Bulmacası</p>
+            </div>
+          </div>
+
+          <div class="title-summary-strip" id="title-progress-summary">
+            <span id="summary-levels">0 / 30</span>
+            <span aria-hidden="true">·</span>
+            <span id="summary-stars">0 / 90 ★</span>
+            <span aria-hidden="true">·</span>
+            <span id="summary-dust">0 Dust</span>
+          </div>
+
+          <div class="menu-actions-panel">
+            <button type="button" id="btn-play" data-start="true" class="btn-primary-gold">
+              <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                <polygon points="6,4 20,12 6,20" fill="currentColor" />
+              </svg>
+              <span data-i18n="menu_play">OYNA</span>
+            </button>
+
+            <nav class="menu-secondary-grid" aria-label="Ana Menü">
+              <button type="button" id="btn-levels" class="btn-metal">
+                <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                  <rect x="3" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="14" y="3" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="3" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" />
+                  <rect x="14" y="14" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" />
+                </svg>
+                <span data-i18n="menu_levels">BÖLÜMLER</span>
+              </button>
+
+              <button type="button" id="btn-workshop" class="btn-metal">
+                <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                  <path d="M12 2L15 8L21 9L16.5 14L18 20L12 17L6 20L7.5 14L3 9L9 8Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+                <span data-i18n="menu_workshop">ATÖLYE</span>
+              </button>
+
+              <button type="button" id="btn-stats" class="btn-metal">
+                <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                  <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <span data-i18n="menu_stats">İSTATİSTİKLER</span>
+              </button>
+
+              <button type="button" id="btn-achievements" class="btn-metal">
+                <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                  <circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="2" />
+                  <path d="M8.5 14.5L7 22l5-2.5L17 22l-1.5-7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+                <span data-i18n="menu_achievements">BAŞARIMLAR</span>
+              </button>
+
+              <button type="button" id="btn-settings" class="btn-metal menu-settings-wide">
+                <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="currentColor" stroke-width="1.8" />
+                </svg>
+                <span data-i18n="menu_settings">AYARLAR</span>
+              </button>
+            </nav>
+          </div>
+        </main>
+
+        <footer class="title-footer">
+          <p class="controls-hint controls-hint--pc" data-i18n="controls_hint">Sürükle: Kes · 1/2/3: Güçlendirmeler · R: Yeniden Başlat · P: Duraklat</p>
+          <p class="controls-hint controls-hint--touch" data-i18n="controls_hint_touch">Parmağınla Kaydır: Kristali Kes · Alt Bar: Güçlendirmeler</p>
+          <p class="studio-copyright" id="footer-version-gate" role="button" tabindex="0">
+            © 2026 Turgut Games — v1.5.0 ·
+            <button type="button" id="btn-footer-privacy" class="footer-legal-link" data-i18n="footer_privacy_link">Gizlilik Politikası</button>
+          </p>
+        </footer>
+      </div>
+    </section>
+
+    <!-- 4. SUB-SCREENS (LEVELS, WORKSHOP, STATS, ACHIEVEMENTS, SETTINGS) -->
+    <section id="screen-levels" class="screen screen--panel" aria-label="Levels Selection">
+      <div class="panel-shell">
+        <header class="panel-header">
+          <button type="button" class="btn-back" data-back="title" aria-label="Geri">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-i18n="back">Geri</span>
+          </button>
+          <h2 class="panel-title" data-i18n="levels_title">BÖLÜM SEÇİMİ</h2>
+          <div class="panel-meta tabular-nums" id="levels-total-stars">0 / 90 ★</div>
+        </header>
+        <div class="chapter-tabs" id="chapter-tabs" role="tablist"></div>
+        <div class="levels-grid" id="levels-grid"></div>
+      </div>
+    </section>
+
+    <section id="screen-workshop" class="screen screen--panel" aria-label="Workshop">
+      <div class="panel-shell">
+        <header class="panel-header">
+          <button type="button" class="btn-back" data-back="title" aria-label="Geri">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-i18n="back">Geri</span>
+          </button>
+          <h2 class="panel-title" data-i18n="workshop_title">KRİSTAL ATÖLYESİ</h2>
+          <div class="panel-meta tabular-nums" id="workshop-dust-balance">0 Dust</div>
+        </header>
+        <div class="workshop-ad-banner" style="margin-bottom: 16px; text-align: center;">
+          <button type="button" id="btn-workshop-watch-ad" class="btn-primary-gold" style="width: 100%; max-width: 440px; margin: 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: normal; line-height: 1.25; padding: 12px 16px; font-size: 0.92rem;">
+            <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true" style="width: 18px; height: 18px; flex-shrink: 0;"><polygon points="5,3 19,12 5,21" fill="currentColor" /></svg>
+            <span id="btn-workshop-watch-ad-text">Ücretsiz +50 Dust (Reklam İzle)</span>
+          </button>
+        </div>
+        <div class="workshop-content" id="workshop-content"></div>
+      </div>
+    </section>
+
+    <section id="screen-stats" class="screen screen--panel" aria-label="Statistics">
+      <div class="panel-shell">
+        <header class="panel-header">
+          <button type="button" class="btn-back" data-back="title" aria-label="Geri">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-i18n="back">Geri</span>
+          </button>
+          <h2 class="panel-title" data-i18n="stats_title">İSTATİSTİKLER</h2>
+          <div class="panel-meta">TURGUT PRISMA</div>
+        </header>
+        <div class="stats-grid" id="stats-grid"></div>
+      </div>
+    </section>
+
+    <section id="screen-achievements" class="screen screen--panel" aria-label="Achievements">
+      <div class="panel-shell">
+        <header class="panel-header">
+          <button type="button" class="btn-back" data-back="title" aria-label="Geri">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-i18n="back">Geri</span>
+          </button>
+          <h2 class="panel-title" data-i18n="achievements_title">BAŞARIMLAR</h2>
+          <div class="panel-meta tabular-nums" id="achievements-count">0 / 17</div>
+        </header>
+        <div class="achievements-list" id="achievements-list"></div>
+      </div>
+    </section>
+
+    <section id="screen-settings" class="screen screen--panel" aria-label="Settings">
+      <div class="panel-shell">
+        <header class="panel-header">
+          <button type="button" class="btn-back" data-back="title" aria-label="Geri">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-i18n="back">Geri</span>
+          </button>
+          <h2 class="panel-title" data-i18n="settings_title">AYARLAR &amp; YEDEKLEME</h2>
+          <div class="panel-meta" id="settings-version-gate" role="button" tabindex="0">v1.5.0</div>
+        </header>
+        <div class="settings-sections" id="settings-sections"></div>
+      </div>
+    </section>
+
+    <!-- 4B. HIDDEN LIVE-OPS & NO-CODE STUDIO (Activated solely via 5-tap logo gate) -->
+    <section id="screen-admin" class="screen screen--panel screen--admin" aria-label="Live-Ops Stüdyosu">
+      <div class="admin-shell">
+        <header class="admin-header">
+          <div class="admin-header-left">
+            <button type="button" id="btn-admin-exit" class="btn-back" aria-label="Oyuna Dön">
+              <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span>Oyuna Dön</span>
+            </button>
+            <div>
+              <h2 class="admin-title">TURGUT GAMES · LIVE-OPS STÜDYO</h2>
+              <div class="admin-sub-meta">
+                <span id="admin-persistence-badge" class="admin-badge badge-disk">Depolama Kontrol Ediliyor</span>
+                <span id="admin-revision-label" class="admin-revision tabular-nums">Revizyon #1</span>
+              </div>
+            </div>
+          </div>
+          <div class="admin-header-right">
+            <div class="admin-tabs" role="tablist" aria-label="Yönetim Sekmeleri">
+              <button type="button" class="admin-tab-btn active" role="tab" data-admin-tab="economy">Hız &amp; Ekonomi</button>
+              <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="players">Oyuncu ID Yönetimi</button>
+              <button type="button" class="admin-tab-btn" role="tab" data-admin-tab="editor">Kodsuz Bölüm Stüdyosu</button>
+            </div>
+            <button type="button" id="btn-admin-lock" class="btn-danger-outline admin-btn-sm">Oturumu Kilitle</button>
+          </div>
+        </header>
+
+        <div id="admin-global-status" class="admin-status-bar hidden" role="status" aria-live="polite"></div>
+
+        <!-- TAB 1: ECONOMY, GAME SPEED & BACKUP -->
+        <div id="admin-pane-economy" class="admin-tab-pane">
+          <div class="admin-two-col">
+            <div class="admin-card">
+              <h3 class="workshop-section-title">Global Oyun Hızı</h3>
+              <p class="admin-muted-note">Tüm bölümlerde kristal düşüş ve fizik hızını canlı ayarlar (0.45x – 1.40x).</p>
+              <div class="admin-speed-row">
+                <input id="admin-speed-slider" type="range" class="range-input" min="0.45" max="1.40" step="0.01" value="0.84" />
+                <span id="admin-speed-val" class="admin-speed-readout tabular-nums">0.84x</span>
+              </div>
+              <div class="admin-btn-row">
+                <button type="button" class="btn-metal admin-btn-sm" data-speed-preset="0.70">Ağır (0.70x)</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-speed-preset="0.84">Standart (0.84x)</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-speed-preset="1.00">Hızlı (1.00x)</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-speed-preset="1.20">Turbo (1.20x)</button>
+              </div>
+            </div>
+
+            <div class="admin-card">
+              <h3 class="workshop-section-title">Render Uyku Koruması &amp; Yedekleme</h3>
+              <p class="admin-muted-note">
+                Render üzerinde kalıcı PostgreSQL (DATABASE_URL) bağlıysa veriler sunucu uyuduğunda da asla silinmez.
+                Ek güvenlik için tek tıkla tam yedek alabilir veya geri yükleyebilirsiniz.
+              </p>
+              <div class="admin-btn-row">
+                <button type="button" id="btn-admin-backup-export" class="btn-metal admin-btn-sm">Tam Yedeği İndir (JSON)</button>
+                <label class="btn-metal admin-btn-sm" style="cursor:pointer;">
+                  <span>Yedekten Geri Yükle</span>
+                  <input type="file" id="input-admin-backup-import" accept="application/json,.json" style="display:none;" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-card">
+            <div class="admin-card-head">
+              <h3 class="workshop-section-title">Mağaza ve Güçlendirme Dust Fiyatları</h3>
+              <button type="button" id="btn-admin-save-economy" class="btn-primary-gold admin-btn-md">Değişiklikleri Canlı Yayınla</button>
+            </div>
+            <div id="admin-prices-grid" class="admin-prices-grid"></div>
+          </div>
+        </div>
+
+        <!-- TAB 2: PLAYER ID MANAGEMENT -->
+        <div id="admin-pane-players" class="admin-tab-pane hidden">
+          <div class="admin-card">
+            <div class="admin-players-toolbar">
+              <input id="admin-player-search" type="search" class="admin-input admin-search-input" placeholder="Oyuncu ID (TG-...) veya takma ad ara..." />
+              <span id="admin-players-count" class="admin-revision tabular-nums">0 Oyuncu</span>
+              <button type="button" id="btn-admin-players-refresh" class="btn-metal admin-btn-sm">Listeyi Yenile</button>
+            </div>
+            <div id="admin-players-list" class="admin-players-list"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: NO-CODE DRAG & DROP CHAMBER STUDIO -->
+        <div id="admin-pane-editor" class="admin-tab-pane hidden">
+          <div class="admin-editor-topbar">
+            <div class="admin-editor-select-group">
+              <label for="admin-editor-level-select" class="admin-inline-label">Bölüm Seç:</label>
+              <select id="admin-editor-level-select" class="admin-input admin-level-select"></select>
+              <button type="button" id="btn-editor-new-level" class="btn-metal admin-btn-sm">+ Yeni Bölüm</button>
+              <button type="button" id="btn-editor-delete-level" class="btn-danger-outline admin-btn-sm">Sıfırla / Sil</button>
+            </div>
+            <div class="admin-editor-action-group">
+              <button type="button" id="btn-editor-test" class="btn-metal admin-btn-sm">Canlı Test Et</button>
+              <button type="button" id="btn-editor-publish" class="btn-primary-gold admin-btn-md">Canlı Yayınla</button>
+            </div>
+          </div>
+
+          <div class="admin-editor-workspace">
+            <!-- Left Palette -->
+            <aside class="admin-card admin-editor-palette">
+              <h3 class="workshop-section-title">Parça Paleti</h3>
+              <div class="admin-prop-row">
+                <label for="palette-crystal-shape">Kristal Şekli</label>
+                <select id="palette-crystal-shape" class="admin-input">
+                  <option value="hex">Altıgen</option>
+                  <option value="dia">Elmas</option>
+                  <option value="tri">Üçgen</option>
+                  <option value="pent">Beşgen</option>
+                  <option value="star">Yıldız</option>
+                  <option value="bar">Uzun Çubuk</option>
+                </select>
+              </div>
+              <div class="admin-prop-row">
+                <label for="palette-crystal-color">Renk</label>
+                <select id="palette-crystal-color" class="admin-input">
+                  <option value="amber">Kehribar (Sarı)</option>
+                  <option value="cyan">Safir (Mavi)</option>
+                  <option value="emerald">Zümrüt (Yeşil)</option>
+                  <option value="ruby">Yakut (Kırmızı)</option>
+                  <option value="violet">Ametist (Mor)</option>
+                </select>
+              </div>
+              <label class="admin-checkbox-row">
+                <input type="checkbox" id="palette-crystal-resonance" />
+                <span>Rezonans Kristali</span>
+              </label>
+
+              <div class="admin-palette-buttons">
+                <button type="button" class="btn-primary-gold admin-btn-sm" data-add-piece="crystal">+ Kristal Ekle</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="steel">+ Çelik Duvar</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="ice">+ Buz Blok</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="encased_ice">+ Kristalli Buz</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="splitter">+ Kama Prizma</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="bumper">+ Yükseltici</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="portal">+ Portal Çifti</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="wind">+ Rüzgar Alanı</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="gravity_zone">+ Ters Yerçekimi</button>
+                <button type="button" class="btn-metal admin-btn-sm" data-add-piece="tint">+ Renk Merceği</button>
+              </div>
+            </aside>
+
+            <!-- Center Interactive Arena Canvas -->
+            <div class="admin-editor-stage">
+              <div id="admin-editor-test-hud" class="admin-editor-test-hud hidden tabular-nums">CANLI TEST</div>
+              <canvas id="admin-editor-canvas" data-testid="admin-editor-canvas" width="900" height="640"></canvas>
+              <p class="admin-muted-note admin-canvas-hint">
+                Parçaları sürükleyip bırakarak konumlandırın. "Canlı Test Et" ile bölümü hemen keserek deneyebilirsiniz.
+              </p>
+            </div>
+
+            <!-- Right Inspector -->
+            <aside class="admin-card admin-editor-inspector">
+              <h3 class="workshop-section-title">Bölüm Özellikleri</h3>
+              <div id="admin-editor-level-props" class="admin-props-stack"></div>
+              <h3 class="workshop-section-title" style="margin-top: 12px;">Seçili Parça</h3>
+              <div id="admin-editor-selected-props" class="admin-props-stack"></div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. GAMEPLAY SCREEN -->
+    <section id="screen-game" class="screen screen--game" aria-label="Game Arena">
+      <div class="game-canvas-stage" id="game-canvas-stage">
+        <canvas id="game-canvas" data-testid="game-canvas"></canvas>
+      </div>
+
+      <!-- TOP HUD (Pointer pass-through wrapper) -->
+      <header class="hud-top" aria-label="Oyun Üst Paneli">
+        <div class="hud-cluster hud-left">
+          <button type="button" id="btn-hud-pause" class="hud-icon-btn" aria-label="Duraklat [P]" title="Duraklat [P]">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" />
+              <rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" />
+            </svg>
+          </button>
+          <button type="button" id="btn-hud-restart" class="hud-icon-btn" aria-label="Yeniden Başlat [R]" title="Yeniden Başlat [R]">
+            <svg viewBox="0 0 24 24" class="ui-svg" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <button type="button" id="btn-hud-mute" class="hud-icon-btn" aria-label="Ses [M]" title="Ses [M]">
+            <svg viewBox="0 0 24 24" class="ui-svg" id="hud-mute-icon" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z" fill="currentColor" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="hud-cluster hud-center">
+          <div class="hud-level-info">
+            <span class="hud-kicker" id="hud-chapter-label">BÖLÜM 1</span>
+            <span class="hud-level-name" id="hud-level-name">Çift Prizma</span>
+          </div>
+          <div class="hud-star-progress" aria-label="Yıldız Hedefleri">
+            <div class="star-track">
+              <div class="star-fill" id="hud-star-fill"></div>
+              <span class="star-marker" id="star-marker-1" data-pos="40">★</span>
+              <span class="star-marker" id="star-marker-2" data-pos="72">★</span>
+              <span class="star-marker" id="star-marker-3" data-pos="100">★</span>
+            </div>
+            <div class="hud-crystal-count tabular-nums" id="hud-crystals-remaining">2 / 2</div>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-right">
+          <div class="hud-metric">
+            <span class="hud-kicker" data-i18n="hud_blades">KESİK</span>
+            <span class="hud-value tabular-nums" id="hud-blades-left">3</span>
+          </div>
+          <div class="hud-metric">
+            <span class="hud-kicker" data-i18n="hud_score">PUAN</span>
+            <span class="hud-value tabular-nums" id="hud-score">0</span>
+          </div>
+          <div class="hud-metric hud-combo-box" id="hud-combo-box">
+            <span class="hud-kicker" data-i18n="hud_combo">KOMBO</span>
+            <span class="hud-value hud-combo-val tabular-nums" id="hud-combo">x1</span>
+            <div class="combo-decay-track" aria-hidden="true">
+              <div class="combo-decay-fill" id="hud-combo-bar"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- FINAL CUT CLIMAX BANNER -->
+      <div id="final-cut-banner" class="final-cut-banner hidden" role="status" aria-live="polite">
+        <span class="final-cut-kicker" data-i18n="final_cut">SON KESİK</span>
+        <span class="final-cut-sub" data-i18n="final_cut_sub">HAZNE REZONANSI TAMAMLANDI</span>
+      </div>
+
+      <!-- CONTEXTUAL TUTORIAL BANNER -->
+      <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
+        <span class="tutorial-badge" id="tutorial-badge">İPUCU</span>
+        <span class="tutorial-text" id="tutorial-text"></span>
+      </div>
+
+      <!-- CHROMA TARGET MODE HINT -->
+      <div id="chroma-mode-banner" class="chroma-mode-banner hidden" role="status">
+        <span data-i18n="chroma_select_prompt">Rengini değiştirmek istediğin kristale dokun</span>
+        <button type="button" id="btn-cancel-chroma" class="btn-inline-cancel" data-i18n="cancel">İptal</button>
+      </div>
+
+      <!-- BOTTOM HUD (Power-ups Dock) -->
+      <footer class="hud-bottom" aria-label="Güçlendirmeler">
+        <div class="powerup-dock">
+          <div class="dock-dust-pill" id="dock-dust-pill" aria-label="Kristal Tozu">
+            <span class="dock-dust-gem" aria-hidden="true">◆</span>
+            <span class="dock-dust-val tabular-nums" id="dock-dust-balance">35</span>
+          </div>
+
+          <button type="button" id="btn-power-quake" class="powerup-btn" data-power="quake">
+            <span class="powerup-key">1</span>
+            <svg viewBox="0 0 24 24" class="powerup-svg" aria-hidden="true">
+              <path d="M2 12h3l2-5 3 10 3-12 3 11 2-4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="powerup-meta">
+              <span class="powerup-name" data-i18n="power_quake">Sarsıntı</span>
+              <span class="powerup-count tabular-nums" id="count-power-quake">×2</span>
+            </span>
+          </button>
+
+          <button type="button" id="btn-power-chroma" class="powerup-btn" data-power="chroma">
+            <span class="powerup-key">2</span>
+            <svg viewBox="0 0 24 24" class="powerup-svg" aria-hidden="true">
+              <polygon points="12,3 21,19 3,19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <circle cx="12" cy="14" r="3" fill="currentColor" opacity="0.85" />
+            </svg>
+            <span class="powerup-meta">
+              <span class="powerup-name" data-i18n="power_chroma">Renk Dönüştür</span>
+              <span class="powerup-count tabular-nums" id="count-power-chroma">×2</span>
+            </span>
+          </button>
+
+          <button type="button" id="btn-power-blade" class="powerup-btn" data-power="blade">
+            <span class="powerup-key">3</span>
+            <svg viewBox="0 0 24 24" class="powerup-svg" aria-hidden="true">
+              <path d="M20 4L9 15l-5 5 5-2 11-11V4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <path d="M12 5v4M10 7h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span class="powerup-meta">
+              <span class="powerup-name" data-i18n="power_blade">Ekstra Kesik</span>
+              <span class="powerup-count tabular-nums" id="count-power-blade">×2</span>
+            </span>
+          </button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- 6. OVERLAY MODALS (PAUSE, VICTORY, DEFEAT, CONFIRM) -->
+    <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <!-- Pause Modal -->
+      <div id="modal-pause" class="modal-card hidden">
+        <h2 class="modal-title" data-i18n="pause_title">DURAKLATILDI</h2>
+        <p class="modal-subtitle" id="pause-level-label">Bölüm 1</p>
+        <div class="modal-actions-stack">
+          <button type="button" id="btn-pause-resume" class="btn-primary-gold" data-i18n="resume">Devam Et</button>
+          <button type="button" id="btn-pause-restart" class="btn-metal" data-i18n="restart">Yeniden Başlat</button>
+          <button type="button" id="btn-pause-levels" class="btn-metal" data-i18n="menu_levels">BÖLÜMLER</button>
+          <button type="button" id="btn-pause-menu" class="btn-ghost-subtle" data-i18n="main_menu">Ana Menü</button>
+        </div>
+      </div>
+
+      <!-- Victory Modal -->
+      <div id="modal-victory" class="modal-card hidden">
+        <div class="victory-stars" id="victory-stars" aria-label="Kazanılan Yıldızlar">
+          <span class="v-star" data-star="1">★</span>
+          <span class="v-star" data-star="2">★</span>
+          <span class="v-star" data-star="3">★</span>
+        </div>
+        <h2 class="modal-title" data-i18n="victory_title">BÖLÜM TAMAMLANDI</h2>
+        <p class="modal-subtitle" id="victory-level-name">Çift Prizma</p>
+        <div id="victory-mastery-banner" class="victory-mastery-banner hidden" role="status">
+          <span class="victory-mastery-title" data-i18n="one_slice_master_badge">TEK KESİK USTASI</span>
+          <span class="victory-mastery-sub" data-i18n="one_slice_master_sub">+300 Puan · Tek hamlede hazne temizlendi</span>
+        </div>
+        <div class="modal-stats-row">
+          <div class="modal-stat">
+            <span class="hud-kicker" data-i18n="hud_score">PUAN</span>
+            <span class="modal-stat-val tabular-nums" id="victory-score">0</span>
+          </div>
+          <div class="modal-stat">
+            <span class="hud-kicker" data-i18n="max_combo">MAKS KOMBO</span>
+            <span class="modal-stat-val tabular-nums" id="victory-combo">x1</span>
+          </div>
+          <div class="modal-stat">
+            <span class="hud-kicker" data-i18n="dust_earned">KRİSTAL TOZU</span>
+            <span class="modal-stat-val tabular-nums" id="victory-dust">+15</span>
+          </div>
+        </div>
+        <div class="modal-actions-stack">
+          <button type="button" id="btn-victory-next" data-start="true" class="btn-primary-gold" data-i18n="next_level">Sonraki Bölüm</button>
+          <div class="modal-actions-row">
+            <button type="button" id="btn-victory-replay" class="btn-metal" data-i18n="replay">Tekrar Oyna</button>
+            <button type="button" id="btn-victory-menu" class="btn-metal" data-i18n="main_menu">Ana Menü</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Defeat / Out of Blades Modal -->
+      <div id="modal-defeat" class="modal-card hidden">
+        <h2 class="modal-title modal-title--warn" data-i18n="defeat_title">KESİK BİTTİ</h2>
+        <p class="modal-subtitle" id="defeat-reason" data-i18n="defeat_desc">Haznede eşleşmeyen kristaller kaldı.</p>
+        <div class="modal-stats-row">
+          <div class="modal-stat">
+            <span class="hud-kicker" data-i18n="hud_score">PUAN</span>
+            <span class="modal-stat-val tabular-nums" id="defeat-score">0</span>
+          </div>
+          <div class="modal-stat">
+            <span class="hud-kicker" data-i18n="crystals_cleared">KIRILAN</span>
+            <span class="modal-stat-val tabular-nums" id="defeat-progress">0 / 2</span>
+          </div>
+        </div>
+        <div class="modal-actions-stack">
+          <button type="button" id="btn-defeat-ad-revive" class="btn-primary-gold" style="background: linear-gradient(135deg, #059669, #10B981); border-color: #34D399; box-shadow: 0 0 20px rgba(16, 185, 129, 0.35); white-space: normal; line-height: 1.25; padding: 12px 16px; font-size: 0.92rem;">
+            <svg viewBox="0 0 24 24" class="btn-icon" aria-hidden="true" style="width: 18px; height: 18px; flex-shrink: 0;"><polygon points="5,3 19,12 5,21" fill="currentColor" /></svg>
+            <span id="btn-defeat-ad-revive-label">+1 Kesim Al (Reklam İzle)</span>
+          </button>
+          <button type="button" id="btn-defeat-extra-blade" class="btn-primary-gold hidden" data-i18n="use_extra_blade">+2 Ekstra Kesik Kullan</button>
+          <button type="button" id="btn-defeat-retry" data-start="true" class="btn-metal" data-i18n="try_again">Tekrar Dene</button>
+          <button type="button" id="btn-defeat-menu" class="btn-ghost-subtle" data-i18n="main_menu">Ana Menü</button>
+        </div>
+      </div>
+
+      <!-- Google Play AdMob Rewarded Ad Overlay Modal -->
+      <div id="modal-ad-rewarded" class="modal-card hidden" style="max-width: 440px; text-align: center;">
+        <span class="hud-kicker" style="color: #10B981; letter-spacing: 0.15em; font-size: 0.76rem;">GOOGLE PLAY · ADMOB REWARD BRIDGE</span>
+        <h2 class="modal-title" style="margin-top: 6px;">ÖDÜLLÜ REKLAM</h2>
+        <p class="modal-subtitle" id="ad-reward-description">+50 Kristal Tozu (Dust) Ödülü</p>
+        
+        <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px; padding: 24px 16px; margin: 18px 0; position: relative;">
+          <div style="font-size: 2.6rem; font-weight: 800; font-family: var(--font-display); color: #F59E0B; margin-bottom: 6px;">
+            <span id="ad-countdown-seconds">5</span>s
+          </div>
+          <p style="font-size: 0.88rem; color: #94A3B8;">Reklam akışı oynatılıyor... Ödül hazırlanıyor.</p>
+          <div style="width: 100%; height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; margin-top: 14px; overflow: hidden;">
+            <div id="ad-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #F59E0B, #10B981); transition: width 100ms linear;"></div>
+          </div>
+        </div>
+
+        <button type="button" id="btn-ad-modal-close" class="btn-ghost-subtle hidden">Kapat</button>
+      </div>
+
+      <!-- Generic Confirm / Info Dialog -->
+      <div id="modal-confirm" class="modal-card hidden">
+        <h2 class="modal-title" id="confirm-title">Onay</h2>
+        <p class="modal-subtitle" id="confirm-message"></p>
+        <div class="modal-actions-row">
+          <button type="button" id="btn-confirm-cancel" class="btn-metal" data-i18n="cancel">İptal</button>
+          <button type="button" id="btn-confirm-ok" class="btn-primary-gold" data-i18n="confirm">Onayla</button>
+        </div>
+      </div>
+
+      <!-- iOS Safari Add-to-Home-Screen Guide -->
+      <div id="modal-ios-install" class="modal-card hidden">
+        <h2 class="modal-title" data-i18n="install_ios_title">Ana Ekrana Ekle</h2>
+        <div class="ios-install-steps">
+          <p data-i18n="install_ios_step1">1. Safari araç çubuğundaki Paylaş simgesine dokunun.</p>
+          <p data-i18n="install_ios_step2">2. Aşağı kaydırıp "Ana Ekrana Ekle" seçeneğini seçin.</p>
+        </div>
+        <button type="button" id="btn-ios-install-close" class="btn-primary-gold" data-i18n="close">Kapat</button>
+      </div>
+
+      <!-- Privacy Policy & Play Store Data Safety Dialog -->
+      <div id="modal-privacy" class="modal-card modal-card--wide hidden">
+        <h2 class="modal-title" data-i18n="privacy_modal_title">GİZLİLİK VE VERİ GÜVENLİĞİ</h2>
+        <p class="modal-subtitle" data-i18n="privacy_modal_sub">Turgut Games · PRISMA SLICE v1.5.0 (Google Play Uyumlu)</p>
+        <div class="ios-install-steps privacy-list">
+          <p data-i18n="privacy_point_1"></p>
+          <p data-i18n="privacy_point_2"></p>
+          <p data-i18n="privacy_point_3"></p>
+        </div>
+        <button type="button" id="btn-privacy-close" class="btn-primary-gold" data-i18n="close">Kapat</button>
+      </div>
+
+      <!-- Hidden 5-Tap Admin Gate Modal -->
+      <div id="modal-admin-gate" class="modal-card hidden">
+        <h2 class="modal-title" id="admin-gate-title">TURGUT GAMES · GİZLİ YÖNETİM</h2>
+        <p class="modal-subtitle" id="admin-gate-subtitle">Yönetici şifrenizi girerek Live-Ops stüdyosunu açın.</p>
+        <form id="form-admin-gate" class="admin-gate-form">
+          <div class="admin-prop-row">
+            <label for="input-admin-passcode">Yönetici Şifresi</label>
+            <input type="password" id="input-admin-passcode" class="admin-input" autocomplete="current-password" required minlength="4" maxlength="128" />
+          </div>
+          <div id="admin-setup-confirm-wrap" class="admin-prop-row hidden">
+            <label for="input-admin-passcode-confirm">Şifre Tekrar</label>
+            <input type="password" id="input-admin-passcode-confirm" class="admin-input" autocomplete="new-password" minlength="4" maxlength="128" />
+          </div>
+          <p id="admin-gate-error" class="admin-gate-error" role="alert"></p>
+          <div class="modal-actions-row">
+            <button type="button" id="btn-admin-gate-cancel" class="btn-metal">İptal</button>
+            <button type="submit" id="btn-admin-gate-submit" class="btn-primary-gold">Stüdyoyu Aç</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- OFFLINE STATUS INDICATOR -->
+    <div id="offline-status-pill" class="offline-status-pill hidden" role="status" aria-live="polite">
+      <span class="offline-dot" aria-hidden="true"></span>
+      <span data-i18n="offline_active">Çevrimdışı Mod · Yerel Önbellek</span>
+    </div>
+
+    <!-- ACHIEVEMENT TOAST NOTIFICATION -->
+    <div id="achievement-toast-container" class="toast-container" aria-live="polite"></div>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>
